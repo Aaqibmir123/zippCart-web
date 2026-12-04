@@ -1,0 +1,11 @@
+node_modules/
+.next/
+.next-*/
+.npm-cache/
+playwright-report/
+test-results/
+.tmp*
+.env*
+!.env.example
+.git/
+.vercel/
