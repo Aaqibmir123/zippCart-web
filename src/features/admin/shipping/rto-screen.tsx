@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useAuth } from "../../auth/auth-provider";
+import { dateTime } from "../../../lib/format";
 import { adminShippingApi } from "./shipping-api";
 import { useScreenActive } from "../../../lib/hooks/use-page-active";
 import {
@@ -28,8 +29,17 @@ export function RtoScreen() {
   return (
     <>
       <Heading
-        title="Return-to-origin recovery"
-        description="Whole-order recovery for dispatched, undelivered parcels."
+        title="RTO management"
+        description="Recovery for undelivered orders. Delivered-product returns are managed in Returns & Refunds."
+        actions={
+          <Link
+            href="/admin/support"
+            prefetch={false}
+            className="text-sm font-semibold text-purple-800"
+          >
+            Returns & Refunds →
+          </Link>
+        }
       />
       {user?.reviewer ? (
         <Notice>Recovery is unavailable in reviewer sessions.</Notice>
@@ -41,15 +51,15 @@ export function RtoScreen() {
             retry={() => void query.refetch()}
             empty={query.isSuccess && !orders.length}
           />
-          <div className="grid gap-5 lg:grid-cols-2">
+          <div className="space-y-3">
             {orders.map((order) => (
-              <Card key={order.id}>
+              <Card key={order.id} className="!p-4 sm:!p-5">
                 <h2 className="mb-3 font-bold">#{order.publicReference}</h2>
-                <Badge>{order.rto.status.replaceAll("_", " ")}</Badge>
+                <Badge>RTO ? {order.rto.status.replaceAll("_", " ")}</Badge>
                 <p className="mt-3 text-sm">{order.rto.reason}</p>
                 <p className="mt-2 text-xs">
                   {order.paymentMethod.toUpperCase()} · {order.paymentStatus} ·{" "}
-                  {new Date(order.rto.updatedAt).toLocaleString("en-IN")}
+                  {dateTime(order.rto.updatedAt)}
                 </p>
                 <Link
                   prefetch={false}

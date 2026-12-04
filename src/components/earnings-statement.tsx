@@ -188,7 +188,7 @@ export function EarningsStatement({
         <div className="space-y-5">
           {tab === "Balances" ? (
             <>
-              <BalanceSummary data={data} admin={admin} />
+              <BalanceSummary data={data} admin={admin} compact={!admin} />
               <SettlementHolds data={data} admin={admin} />
               {admin && !storeId && (
                 <Card>

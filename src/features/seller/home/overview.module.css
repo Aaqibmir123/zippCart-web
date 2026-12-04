@@ -1,0 +1,136 @@
+.availability {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px 18px;
+  margin-bottom: 20px;
+  border: 1px solid #e7e8ed;
+  border-radius: 12px;
+  background: white;
+}
+.availabilityIcon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: #edf8f2;
+  color: #318664;
+}
+.availabilityText {
+  flex: 1;
+  min-width: 130px;
+}
+.availabilityText h2 {
+  font-size: 15px;
+  font-weight: 600;
+}
+.availabilityText p {
+  margin-top: 3px;
+  font-size: 13px;
+  color: #7d8490;
+}
+.stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 22px;
+}
+.stat {
+  position: relative;
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid #e7e8ed;
+  border-radius: 12px;
+  background: white;
+  transition: border-color 0.15s;
+}
+.stat:hover {
+  border-color: #c7b2e9;
+}
+.statLabel {
+  display: block;
+  padding-right: 25px;
+  font-size: 14px;
+  color: #727b8b;
+}
+.statIcon {
+  position: absolute;
+  right: 16px;
+  top: 16px;
+  color: #9b89b5;
+}
+.statValue {
+  display: block;
+  margin-top: 12px;
+  font-size: clamp(21px, 2.1vw, 28px);
+  line-height: 1.3;
+  letter-spacing: -0.8px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.statFoot {
+  display: block;
+  margin-top: 7px;
+  font-size: 12px;
+  color: #687182;
+}
+.queueLinks {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block: 14px 20px;
+}
+.queueLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 38px;
+  padding: 8px 12px;
+  border: 1px solid #e6e6ec;
+  border-radius: 8px;
+  background: #fff;
+  font-size: 13px;
+  color: #646b79;
+}
+.queueLink b {
+  display: inline-flex;
+  justify-content: center;
+  min-width: 19px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: #f3f0f8;
+  color: #7445b1;
+  font-size: 12px;
+}
+.queueLink:hover,
+.queueLink[aria-current="page"] {
+  border-color: #d7c5ef;
+  background: #f5effd;
+  color: #6e35bc;
+}
+@media (max-width: 1199px) {
+  .stat {
+    padding: 15px;
+  }
+}
+@media (max-width: 767px) {
+  .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .stat {
+    padding: 16px;
+  }
+}
+@media (max-width: 389px) {
+  .statLabel {
+    font-size: 13px;
+  }
+  .statIcon {
+    right: 12px;
+    width: 15px;
+  }
+}

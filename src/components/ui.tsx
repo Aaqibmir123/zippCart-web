@@ -25,6 +25,8 @@ export function Button({
     <button
       type="button"
       {...props}
+      data-ui="button"
+      data-variant={variant}
       className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${colors[variant]} ${className}`}
     >
       {children}
@@ -37,6 +39,7 @@ export function Card({
 }: PropsWithChildren<{ className?: string }>) {
   return (
     <section
+      data-ui="card"
       className={`rounded-2xl border border-slate-100 bg-white p-5 shadow-sm shadow-slate-900/[0.035] sm:rounded-3xl sm:p-6 ${className}`}
     >
       {children}
@@ -53,7 +56,10 @@ export function Heading({
   actions?: ReactNode;
 }) {
   return (
-    <header className="mb-6 flex flex-wrap items-start justify-between gap-4">
+    <header
+      data-ui="heading"
+      className="mb-6 flex flex-wrap items-start justify-between gap-4"
+    >
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl">
           {title}
@@ -90,11 +96,17 @@ export function Field({
       <input
         aria-label={label}
         aria-invalid={!!error}
+        aria-describedby={error && props.id ? `${props.id}-error` : undefined}
         {...props}
         className={inputClass}
       />
       {error && (
-        <span className="mt-1 block text-sm text-rose-700">{error}</span>
+        <span
+          id={props.id ? `${props.id}-error` : undefined}
+          className="mt-1 block text-sm text-rose-700"
+        >
+          {error}
+        </span>
       )}
     </label>
   );
@@ -105,17 +117,27 @@ export function TextArea({
   onChange,
   maxLength = 1000,
   disabled = false,
+  required,
+  id,
+  error,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
   maxLength?: number;
   disabled?: boolean;
+  required?: boolean;
+  id?: string;
+  error?: string;
 }) {
   return (
     <label className="block text-sm font-medium text-slate-700">
       {label}
       <textarea
+        id={id}
+        required={required}
+        aria-invalid={!!error}
+        aria-describedby={error && id ? `${id}-error` : undefined}
         aria-label={label}
         value={value}
         onChange={(event) => onChange(event.target.value)}
@@ -124,6 +146,14 @@ export function TextArea({
         rows={3}
         className={inputClass}
       />
+      {error && (
+        <span
+          id={id ? `${id}-error` : undefined}
+          className="mt-1 block text-sm text-rose-700"
+        >
+          {error}
+        </span>
+      )}
     </label>
   );
 }
@@ -133,17 +163,26 @@ export function Select({
   onChange,
   options,
   disabled,
+  required,
+  id,
+  error,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
   options: readonly (string | { value: string; label: string })[];
   disabled?: boolean;
+  required?: boolean;
+  id?: string;
+  error?: string;
 }) {
   return (
     <label className="block text-sm font-medium text-slate-700">
       {label}
       <select
+        id={id}
+        required={required}
+        aria-invalid={!!error}
         aria-label={label}
         value={value}
         onChange={(event) => onChange(event.target.value)}
@@ -162,6 +201,9 @@ export function Select({
           ),
         )}
       </select>
+      {error && (
+        <span className="mt-1 block text-sm text-rose-700">{error}</span>
+      )}
     </label>
   );
 }
@@ -197,6 +239,7 @@ export function Notice({
   return (
     <p
       role={error ? "alert" : "status"}
+      data-ui="notice"
       className={`rounded-xl p-4 text-sm leading-6 ${error ? "bg-rose-50 text-rose-800" : "bg-purple-50 text-purple-900"}`}
     >
       {children}
@@ -254,24 +297,39 @@ export function QueryState({
 }
 export function Badge({ children }: PropsWithChildren) {
   return (
-    <span className="inline-flex rounded-full bg-purple-50 px-3 py-1 text-xs font-semibold text-purple-800">
+    <span
+      data-ui="badge"
+      className="inline-flex rounded-full bg-purple-50 px-3 py-1 text-xs font-semibold text-purple-800"
+    >
       {children}
     </span>
   );
 }
-export function Details({ values }: { values: Record<string, ReactNode> }) {
+export function Details({
+  values,
+  omitEmpty = false,
+}: {
+  values: Record<string, ReactNode>;
+  omitEmpty?: boolean;
+}) {
   return (
     <dl className="grid gap-4 sm:grid-cols-2">
-      {Object.entries(values).map(([label, value]) => (
-        <div key={label} className="min-w-0">
-          <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-            {label}
-          </dt>
-          <dd className="mt-1 break-words text-sm leading-6 text-slate-800">
-            {value ?? "—"}
-          </dd>
-        </div>
-      ))}
+      {Object.entries(values)
+        .filter(
+          ([, value]) =>
+            !omitEmpty ||
+            (value !== undefined && value !== null && value !== ""),
+        )
+        .map(([label, value]) => (
+          <div key={label} className="min-w-0">
+            <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+              {label}
+            </dt>
+            <dd className="mt-1 break-words text-sm leading-6 text-slate-800">
+              {value ?? "—"}
+            </dd>
+          </div>
+        ))}
     </dl>
   );
 }

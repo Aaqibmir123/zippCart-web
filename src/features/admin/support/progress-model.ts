@@ -16,6 +16,23 @@ const commonMilestones: Milestone[] = [
 ];
 
 export function milestonesFor(record: ReturnCase): Milestone[] {
+  const milestones: Milestone[] = record.reverseVersion
+    ? [
+        { label: "Request submitted", actions: ["submitted"] },
+        { label: "Admin approved", actions: ["approve"] },
+        { label: "Reverse booked", actions: ["book_reverse"] },
+        { label: "Awaiting pickup", actions: ["schedule"] },
+        { label: "Picked up", actions: ["picked_up"] },
+        { label: "In transit to seller", actions: ["in_transit"] },
+        { label: "Delivered to seller", actions: ["delivered_to_seller"] },
+        {
+          label: "Quality inspection",
+          actions: ["received", "seller_inspection"],
+        },
+        { label: "Inspection accepted", actions: ["inspection_pass"] },
+      ]
+    : commonMilestones;
+
   const outcome: Milestone[] =
     record.preference === "refund"
       ? [
@@ -60,7 +77,7 @@ export function milestonesFor(record: ReturnCase): Milestone[] {
             reached: (item) => item.status === "exchange_completed",
           },
         ];
-  return [...commonMilestones, ...outcome];
+  return [...milestones, ...outcome];
 }
 
 function actionFor(record: ReturnCase, actions: string[]) {
@@ -84,6 +101,8 @@ export function milestoneTime(record: ReturnCase, milestone: Milestone) {
 }
 
 export function currentStatus(record: ReturnCase) {
+  if (record.reverseVersion && record.status === "inspection")
+    return "Delivered to seller - Quality inspection pending";
   const subject = record.preference === "exchange" ? "Exchange" : "Return";
   if (record.status === "under_review")
     return "Request submitted · Under review";

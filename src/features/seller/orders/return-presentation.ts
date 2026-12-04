@@ -4,9 +4,21 @@ type ReturnPreference = "refund" | "exchange";
 type ReturnPresentation = { title: string; next: string };
 
 const stages: Record<ReturnStatus, ReturnPresentation> = {
+  reverse_booked: {
+    title: "Reverse booked",
+    next: "Admin will schedule customer pickup for delivery directly to your store.",
+  },
+  in_transit: {
+    title: "Incoming return",
+    next: "The courier is transporting the return to your store.",
+  },
+  delivered_to_seller: {
+    title: "Delivered to seller",
+    next: "Delivery is recorded; quality inspection is pending.",
+  },
   under_review: {
     title: "requested · Under review",
-    next: "Admin is reviewing the request and will update its outcome.",
+    next: "Admin is reviewing this customer return.",
   },
   information_needed: {
     title: "More information needed",
@@ -69,7 +81,18 @@ const stages: Record<ReturnStatus, ReturnPresentation> = {
 export function sellerReturnPresentation(
   status: ReturnStatus,
   preference: ReturnPreference,
+  reverse = false,
 ): ReturnPresentation {
+  if (reverse && status === "inspection")
+    return {
+      title: "Quality inspection pending",
+      next: "Check received items and send your inspection report. Admin confirms the final outcome.",
+    };
+  if (reverse && status === "picked_up")
+    return {
+      title: "Return collected",
+      next: "The courier will deliver directly to your store. Admin records transit and delivery updates.",
+    };
   const stage = stages[status];
   if (status === "under_review" || status === "pickup_pending") {
     return {

@@ -5,7 +5,7 @@ export const operationsOptions = [
   { key: "delivered", label: "Delivered", color: "#187A53", bg: "#E3F6ED" },
   {
     key: "return_window",
-    label: "24-hour window",
+    label: "Return window",
     color: "#8A5A0A",
     bg: "#FFF5E3",
   },

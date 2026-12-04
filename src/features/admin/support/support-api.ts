@@ -6,15 +6,36 @@ import type {
   ReturnSummary,
 } from "../../../lib/contracts/returns";
 export const supportApi = {
-  list: (status: string, page: number) =>
+  recoverRefund: (
+    record: ReturnCase,
+    action: "reconcile_refund" | "retry_refund",
+    clientKey: string,
+  ) =>
+    apiRequest(
+      `/returns/admin/orders/${record.orderId}/${record.id}/refund-recovery`,
+      {
+        body: { action, version: record.version, clientKey },
+      },
+    ),
+  list: (
+    status: string,
+    page: number,
+    preference = "all",
+    q = "",
+    signal?: AbortSignal,
+  ) =>
     apiRequest<{
       cases: ReturnSummary[];
       nextPage: number | null;
       total: number;
-    }>(`/returns/admin?status=${status}&page=${page}`, { method: "GET" }),
-  cases: (orderId: string) =>
+    }>(
+      `/returns/admin?${new URLSearchParams({ status, page: String(page), preference, q })}`,
+      { method: "GET", signal },
+    ),
+  cases: (orderId: string, signal?: AbortSignal) =>
     apiRequest<{ cases: ReturnCase[] }>(`/returns/admin/orders/${orderId}`, {
       method: "GET",
+      signal,
     }),
   read: (record: ReturnCase) =>
     apiRequest(`/returns/admin/orders/${record.orderId}/${record.id}/read`, {

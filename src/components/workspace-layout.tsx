@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type PropsWithChildren } from "react";
 import {
   Bell,
@@ -26,7 +26,7 @@ const navigation = [
   { label: "Stores", href: "/admin/stores", icon: Store },
   { label: "Products", href: "/admin/products", icon: Package },
   { label: "Shipping", href: "/admin/shipping", icon: ShoppingBasket },
-  { label: "Support requests", href: "/admin/support", icon: Headset },
+  { label: "Returns & Refunds", href: "/admin/support", icon: Headset },
   { label: "Payouts & earnings", href: "/admin/earnings", icon: Wallet },
   { label: "Reviews", href: "/admin/reviews", icon: Star },
   { label: "Notifications", href: "/admin/notifications", icon: Bell },
@@ -40,6 +40,7 @@ function AdminNavigation({
   pathname: string;
   close: () => void;
 }) {
+  const router = useRouter();
   return (
     <nav aria-label="Admin dashboard" className="space-y-1.5">
       {navigation.map(({ label, href, icon: Icon }) => {
@@ -52,6 +53,8 @@ function AdminNavigation({
             key={href}
             href={href}
             prefetch={false}
+            onMouseEnter={() => router.prefetch(href)}
+            onFocus={() => router.prefetch(href)}
             onClick={close}
             aria-current={active ? "page" : undefined}
             className={`group flex min-h-11 items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition-colors duration-150 ${active ? "bg-white text-purple-950 shadow-sm" : "text-purple-100/80 hover:bg-white/10 hover:text-white"}`}

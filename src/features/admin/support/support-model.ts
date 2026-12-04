@@ -1,9 +1,33 @@
 import { ReturnCase, ReturnEvent } from "../../../lib/contracts/returns";
 
 export const isChatMessage = (event: ReturnEvent) =>
-  ["message", "reply", "submitted"].includes(event.action);
+  [
+    "message",
+    "reply",
+    "submitted",
+    "ask_information",
+    "reject",
+    "inspection_dispute",
+  ].includes(event.action);
 
 export function nextStepFor(record: ReturnCase, admin = false) {
+  if (record.reverseVersion && record.status === "inspection")
+    return record.inspection
+      ? "Review the seller report and confirm the final outcome and sellable quantities."
+      : "Seller inspection is pending. Admin can review the physical evidence and record the final outcome.";
+  if (record.reverseVersion && record.status === "picked_up")
+    return "Collected from the customer. Awaiting the next manual courier update for delivery directly to the seller.";
+  if (record.reverseVersion && record.status === "pickup_pending")
+    return "Approved. Admin must book the reverse shipment manually in Rehbar, then arrange pickup.";
+  const reverseSteps: Partial<Record<ReturnCase["status"], string>> = {
+    reverse_booked:
+      "The reverse shipment is booked. Pickup scheduling is next.",
+    in_transit:
+      "The return is in transit directly to the seller. Admin updates its status from Rehbar.",
+    delivered_to_seller:
+      "Delivery to the seller is recorded. Quality inspection has not started.",
+  };
+  if (reverseSteps[record.status]) return reverseSteps[record.status];
   const steps = admin
     ? {
         under_review:
@@ -71,10 +95,14 @@ export function nextStepFor(record: ReturnCase, admin = false) {
         exchange_completed:
           "Your exchange is complete. You can still view this conversation.",
       };
-  return steps[record.status];
+  return steps[record.status as keyof typeof steps];
 }
 
 export const eventLabels: Record<string, string> = {
+  book_reverse: "Reverse shipment booked",
+  in_transit: "In transit to seller",
+  delivered_to_seller: "Delivered to seller",
+  reverse_expense: "Internal expense recorded",
   submitted: "Request submitted",
   ask_information: "More information requested",
   approve: "Return approved",
@@ -84,6 +112,9 @@ export const eventLabels: Record<string, string> = {
   picked_up: "Item collected",
   received: "Item received",
   inspection_pass: "Inspection completed",
+  seller_inspection: "Seller inspection submitted",
+  refund_failed: "Refund needs attention",
+  retry_refund: "Refund recovery authorized",
   inspection_dispute: "Inspection issue raised",
   refund_complete: "Refund completed",
   gateway_refund: "Original payment refund confirmed",
@@ -95,3 +126,18 @@ export const eventLabels: Record<string, string> = {
   cancel: "Request cancelled",
   switch_refund: "Changed to refund",
 };
+
+export function pendingAdminAction(status: ReturnCase["status"]) {
+  const actions: Partial<Record<ReturnCase["status"], string>> = {
+    under_review: "Review and approve or decline",
+    pickup_pending: "Arrange return collection",
+    reverse_booked: "Schedule pickup",
+    pickup_failed: "Reschedule pickup",
+    picked_up: "Record courier update",
+    delivered_to_seller: "Queue quality inspection",
+    inspection_disputed: "Review inspection evidence",
+    exchange_pending: "Arrange replacement",
+    replacement_dispatched: "Confirm replacement delivery",
+  };
+  return actions[status];
+}

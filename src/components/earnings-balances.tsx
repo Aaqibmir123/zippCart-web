@@ -6,12 +6,35 @@ import {
 } from "../lib/earnings/settlement-model";
 import { Card, Details } from "./ui";
 
+function PayoutTiming({
+  nextReleaseAt,
+}: {
+  nextReleaseAt: Statement["nextReleaseAt"];
+}) {
+  return (
+    <>
+      <p className="mt-3 text-xs leading-6">
+        Clears after the saved return window and unresolved cases close, once
+        payment collection is verified. New orders use 5-day parcel windows;
+        earlier orders retain their original policy.
+      </p>
+      {nextReleaseAt && (
+        <p className="mt-3 text-xs">
+          Next window ends {releaseLabel(nextReleaseAt)}
+        </p>
+      )}
+    </>
+  );
+}
+
 export function BalanceSummary({
   data,
   admin = false,
+  compact = false,
 }: {
   data: Statement;
   admin?: boolean;
+  compact?: boolean;
 }) {
   return (
     <>
@@ -19,15 +42,7 @@ export function BalanceSummary({
         <Card>
           <p className="text-sm text-slate-500">Ready for payout</p>
           <p className="mt-3 text-3xl font-bold">{cash(data.payablePaise)}</p>
-          <p className="mt-3 text-xs leading-6">
-            Clears 24 hours after customer receipt, once returns and collection
-            are resolved.
-          </p>
-          {data.nextReleaseAt && (
-            <p className="mt-3 text-xs">
-              Next window ends {releaseLabel(data.nextReleaseAt)}
-            </p>
-          )}
+          {!compact && <PayoutTiming nextReleaseAt={data.nextReleaseAt} />}
         </Card>
         <Card>
           <p className="text-sm text-slate-500">On hold / upcoming</p>
@@ -42,6 +57,14 @@ export function BalanceSummary({
           <p className="mt-3 text-3xl font-bold">{cash(data.paidPaise)}</p>
         </Card>
       </div>
+      {compact && (
+        <details className="text-xs text-slate-600">
+          <summary className="cursor-pointer font-medium">
+            Payout timing &amp; eligibility
+          </summary>
+          <PayoutTiming nextReleaseAt={data.nextReleaseAt} />
+        </details>
+      )}
       {admin && (
         <Card>
           <Details

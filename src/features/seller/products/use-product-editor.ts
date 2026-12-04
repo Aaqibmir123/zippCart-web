@@ -13,10 +13,16 @@ import {
 } from "../../../lib/auth/session-scope";
 import { isApiError } from "../../../lib/api/api-error";
 import { useSaveSellerProduct } from "./use-products";
-import { useCategoryTaxonomy } from "../../../lib/products/category-taxonomy";
+import {
+  useCategoryTaxonomy,
+  categoryPath,
+} from "../../../lib/products/category-taxonomy";
+import { packagingSuggestion } from "../../../lib/contracts/logistics";
 import { placementSummary } from "../../../lib/products/category-placement";
+import { initialShipping } from "./product-shipping-model";
 import {
   buildProduct,
+  ProductValidationError,
   initialFields,
   variantKey,
   type SizeMode,
@@ -27,9 +33,18 @@ export function useProductEditor(ownerId?: string, product?: SellerProduct) {
   const [original] = useState(product);
   const [creationKey] = useState(requestKey);
   const [fields, setFields] = useState(() => initialFields(product));
+  const [shipping, setShipping] = useState(() => initialShipping(product));
   const taxonomy = useCategoryTaxonomy();
+  const suggestedPackaging = packagingSuggestion([
+    fields.category,
+    fields.customCategory,
+    ...categoryPath(taxonomy.data?.categories ?? [], fields.categoryId).map(
+      (node) => node.name,
+    ),
+  ]);
   const [active, setActive] = useState(product?.active ?? true);
   const [sizes, setSizes] = useState(product?.sizes ?? []);
+  const [mainImage, setMainImage] = useState<string>();
   const [images, setImages] = useState(product?.images ?? []);
   const [colors, setColors] = useState<ProductColor[]>(product?.colors ?? []);
   const [quantities, setQuantities] = useState<Record<string, string>>(() =>
@@ -45,6 +60,7 @@ export function useProductEditor(ownerId?: string, product?: SellerProduct) {
   );
   const [customSize, setCustomSize] = useState("");
   const [error, setError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [progress, setProgress] = useState("");
   const lock = useRef(false);
   const pickerLock = useRef(false);
@@ -73,6 +89,36 @@ export function useProductEditor(ownerId?: string, product?: SellerProduct) {
     }
     toggleSize(value);
     setCustomSize("");
+  }
+  function renameColor(index: number, name: string) {
+    if (
+      colors.some(
+        (color, position) =>
+          position !== index &&
+          color.name.trim().toLowerCase() === name.trim().toLowerCase(),
+      )
+    ) {
+      setError("Each color needs a unique name.");
+      return;
+    }
+    const previous = colors[index]?.name.trim() ?? "";
+    // Color/size labels are the existing inventory keys. Keep entered stock
+    // attached while editing a color label instead of silently losing it.
+    setQuantities((current) => {
+      const next = { ...current };
+      for (const size of sizes.length ? sizes : [""]) {
+        const from = variantKey(previous, size),
+          to = variantKey(name.trim(), size);
+        if (from !== to && current[from] !== undefined)
+          next[to] = current[from];
+      }
+      return next;
+    });
+    setColors((current) =>
+      current.map((color, position) =>
+        position === index ? { ...color, name } : color,
+      ),
+    );
   }
   async function photos(
     files: File[],
@@ -123,15 +169,42 @@ export function useProductEditor(ownerId?: string, product?: SellerProduct) {
     if (lock.current || pickerLock.current) return;
     lock.current = true;
     setError("");
+    setFieldErrors({});
     try {
       const input = buildProduct(
-        { fields, active, sizes, images, colors, quantities, creationKey },
+        {
+          fields,
+          active,
+          sizes,
+          images,
+          mainImage,
+          colors,
+          quantities,
+          creationKey,
+          shipping,
+        },
         original,
         taxonomy.data?.categories ?? [],
       );
       await saveMutation.mutateAsync({ id: original?.id, input });
-      router.push("/seller/products");
+      router.push(`/seller/products?saved=${original ? "updated" : "created"}`);
     } catch (cause) {
+      const fieldIssues =
+        cause instanceof ProductValidationError
+          ? Object.fromEntries(
+              cause.fields.map((field) => [field, cause.message]),
+            )
+          : isApiError(cause) && cause.issues
+            ? Object.fromEntries(
+                Object.entries(cause.issues).map(([field, messages]) => [
+                  field,
+                  messages.join(" "),
+                ]),
+              )
+            : {};
+      setFieldErrors(fieldIssues);
+      const first = Object.keys(fieldIssues)[0];
+      if (first) document.getElementById(`product-${first}`)?.focus();
       const issues =
         isApiError(cause) && cause.issues
           ? Object.values(cause.issues).flat().slice(0, 3).join(" ")
@@ -152,13 +225,20 @@ export function useProductEditor(ownerId?: string, product?: SellerProduct) {
     ),
     fields,
     setFields,
+    shipping,
+    suggestedPackaging,
+    setShipping,
     active,
     setActive,
     sizes,
     images,
     setImages,
+    mainImage,
+    setMainImage,
+    savedCover: original?.coverImage,
     colors,
     setColors,
+    renameColor,
     quantities,
     setQuantities,
     sizeMode,
@@ -168,6 +248,7 @@ export function useProductEditor(ownerId?: string, product?: SellerProduct) {
     toggleSize,
     addCustomSize,
     error,
+    fieldErrors,
     progress,
     photoCount,
     photos,

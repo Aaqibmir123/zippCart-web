@@ -3,6 +3,7 @@ import { test, expect } from "./test";
 import {
   reset,
   adminLogin,
+  workspaceLogin,
   api,
   confirm,
   control,
@@ -73,6 +74,48 @@ async function uiAction(page: Page, value: string, title: string) {
     .click();
   await confirm(page, title);
 }
+
+test('Manual reverse booking records evidence and remains responsive', async ({ page, browser }) => {
+  const order = data.exchangeOrderId;
+  const id = data.exchangeCaseId;
+  await action(page, order, id, 'approve');
+  await page.goto(`/admin/support/${order}/${id}?tab=details`);
+  await page.getByLabel('Reverse AWB', { exact: true }).fill('OFFLINE-REVERSE-123');
+  await page.getByLabel('Courier name', { exact: true }).fill('Recorded test courier');
+  // Enter actual time at millisecond precision so it cannot precede approval.
+  const at = new Date();
+  const local = new Date(+at - at.getTimezoneOffset() * 60000).toISOString().slice(0, 23);
+  await page.getByLabel('Actual booking time', { exact: true }).fill(local);
+  await page.getByLabel('Customer update', { exact: true }).fill('Reverse shipment manually booked');
+  await page.getByLabel('Internal note (Admin only)', { exact: true }).fill('Offline fixture evidence only');
+  await page.getByRole('checkbox', { name: 'I verified this event or expense in the Rehbar application / receipt.' }).check();
+  for (const width of [1280, 768, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await noOverflow(page);
+  }
+  await page.getByRole('button', { name: 'Record update', exact: true }).click();
+  await confirm(page, 'Record manual reverse evidence?');
+  await expect.poll(async () => (await record(page, order, id)).status).toBe('reverse_booked');
+  await expect(page.getByText('OFFLINE-REVERSE-123', { exact: true })).toBeVisible();
+  const saved = await record(page, order, id);
+  expect(saved.reverse.booking.courier).toBe('Recorded test courier');
+  expect(saved.amount).toBe(500);
+  const sellerContext = await browser.newContext();
+  try {
+    const seller = await sellerContext.newPage();
+    await workspaceLogin(seller);
+    await seller.goto(`/seller/orders/${order}`);
+    await expect(seller.getByText('OFFLINE-REVERSE-123', { exact: true })).toBeVisible();
+    await expect(seller.getByText('Offline fixture evidence only', { exact: true })).toHaveCount(0);
+    await expect(seller.getByRole('button', { name: 'Record update', exact: true })).toHaveCount(0);
+    for (const width of [1280, 768, 390]) {
+      await seller.setViewportSize({ width, height: 900 });
+      await noOverflow(seller);
+    }
+  } finally {
+    await sellerContext.close();
+  }
+});
 
 test("Exchange inspection, reserved-stock dispatch and delivered confirmation", async ({
   page,

@@ -74,7 +74,7 @@ export function StoreScreen({ editing = false }: { editing?: boolean }) {
     );
   if (!store)
     return registrationDismissed ? (
-      <Card>
+      <Card className="mx-auto max-w-4xl">
         <Heading title="Your store" />
         <p className="mb-5 text-sm leading-7">
           Unsaved registration details were cleared. Shopping and personal
@@ -118,7 +118,7 @@ export function StoreScreen({ editing = false }: { editing?: boolean }) {
         title="Your store"
         description="Registration status, details and corrections."
       />
-      <Card>
+      <Card className="max-w-4xl">
         <div className="mb-5 flex flex-wrap justify-between gap-3">
           <h2 className="text-xl font-bold">{store.storeName}</h2>
           <Badge>

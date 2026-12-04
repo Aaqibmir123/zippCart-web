@@ -1,3 +1,5 @@
+import type { GstStatus } from "../../../lib/contracts/store";
+
 export const storeCategories = [
   "Fashion",
   "Shoes",
@@ -29,6 +31,8 @@ export type RegistrationForm = {
   address: string;
   locality: string;
   pincode: string;
+  gstStatus: GstStatus | "";
+  gstin: string;
   storePhoto: Attachment | null;
   aadhaarCard: Attachment | null;
   panCard: Attachment | null;
@@ -51,22 +55,22 @@ export type StoreInvitation = {
 export const steps = [
   {
     label: "Store",
-    title: "Your store starts here.",
-    subtitle: "Tell us a little about your business.",
+    title: "Store details",
+    subtitle: "Add your business name and owner details.",
   },
   {
     label: "Address",
-    title: "Put your store on the map.",
-    subtitle: "Where can customers find your store?",
+    title: "Pickup address",
+    subtitle: "Use the address where your orders will be collected.",
   },
   {
     label: "Documents",
-    title: "Make it official.",
-    subtitle: "Add clear photos with every detail visible.",
+    title: "Business documents",
+    subtitle: "Choose your GST status and upload clear document photos.",
   },
   {
     label: "Payout",
-    title: "The finishing touches.",
+    title: "Payout details",
     subtitle: "Choose where you would like to receive payouts.",
   },
 ];
@@ -81,6 +85,8 @@ export function createForm(ownerName = "", mobile = ""): RegistrationForm {
     address: "",
     locality: "",
     pincode: "",
+    gstStatus: "",
+    gstin: "",
     storePhoto: null,
     aadhaarCard: null,
     panCard: null,
@@ -133,8 +139,15 @@ export function validateStep(form: RegistrationForm, step: number): FormErrors {
     if (!form.aadhaarCard)
       errors.aadhaarCard = "Add a photo of your Aadhaar card.";
     if (!form.panCard) errors.panCard = "Add a photo of your PAN card.";
-    if (!form.shopLicense)
-      errors.shopLicense = "Add a photo of your shop license.";
+    if (!["registered", "not_registered", "pending"].includes(form.gstStatus))
+      errors.gstStatus = "Choose your GST status.";
+    if (
+      form.gstStatus === "registered" &&
+      !/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(
+        form.gstin.trim().toUpperCase(),
+      )
+    )
+      errors.gstin = "Enter a valid 15-character GSTIN.";
   }
   if (step === 3) {
     if (form.payoutMethod === "upi") {
@@ -169,6 +182,10 @@ export function buildRegistrationPayload(form: RegistrationForm) {
     fullAddress: form.address.trim(),
     locality: form.locality.trim(),
     pincode: form.pincode,
+    ...(form.gstStatus ? { gstStatus: form.gstStatus } : {}),
+    ...(form.gstStatus === "registered"
+      ? { gstin: form.gstin.trim().toUpperCase() }
+      : {}),
     storeFrontPhoto: form.storePhoto,
     aadhaarCard: form.aadhaarCard,
     panCard: form.panCard,

@@ -1,3 +1,5 @@
+Follow the permanent development and manual verification rules in `../AGENTS.md`. Use existing screens and normal APIs; do not introduce testing screens, temporary APIs, dummy manual-testing data or duplicate flows.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know

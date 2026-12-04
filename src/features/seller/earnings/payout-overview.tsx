@@ -35,7 +35,7 @@ export function SellerPayoutOverview() {
       />
       {query.data && (
         <>
-          <BalanceSummary data={query.data} />
+          <BalanceSummary data={query.data} compact />
           <SettlementHolds data={query.data} pendingOnly />
         </>
       )}

@@ -18,6 +18,7 @@ export function useSellerSession() {
       apiRequest<{ store: StoreSummary }>("/seller/session", { method: "GET" }),
     enabled: active && !!user && !pathname.startsWith("/seller/application"),
     retry: false,
+    staleTime: 30000,
     refetchInterval: active ? 30000 : false,
   });
 }

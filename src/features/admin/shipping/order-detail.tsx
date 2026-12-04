@@ -5,11 +5,17 @@ import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "../../auth/auth-provider";
 import { adminShippingApi, type ShippingAddress } from "./shipping-api";
+import { DeliveryActions, ParcelDeliveryActions } from "./delivery-actions";
+import { statusLabels, reasonLabels } from "../../../lib/contracts/returns";
+import { ShippingStatus } from "./shipping-status";
+import { OrderAccounting } from "./order-accounting";
+import { CoverRefundActions } from "./cover-refund-actions";
+import { ParcelLabels } from "../../shipping/parcel-labels";
 import { RtoActions } from "./rto-actions";
 import { RtoHistory } from "./rto-history";
 import { useScreenActive } from "../../../lib/hooks/use-page-active";
 import { settlementNote } from "../../../lib/earnings/settlement-model";
-import { money } from "../../../lib/format";
+import { money, dateTime } from "../../../lib/format";
 import { FulfillmentTimeline } from "../../../components/fulfillment-timeline";
 import {
   Badge,
@@ -40,7 +46,7 @@ export function AdminOrderDetailScreen({ id }: { id: string }) {
   const router = useRouter();
   const query = useQuery({
     queryKey: ["admin-shipping-detail", user?.id, id],
-    queryFn: () => adminShippingApi.detail(id),
+    queryFn: ({ signal }) => adminShippingApi.detail(id, signal),
     enabled: active && !!user?.roles?.includes("admin"),
     refetchInterval: active ? 30000 : false,
   });
@@ -58,6 +64,10 @@ export function AdminOrderDetailScreen({ id }: { id: string }) {
         "admin-rto",
         "shipping-operations",
         "seller-orders",
+        "seller-owned-order",
+        "admin-analytics",
+        "orders",
+        "order",
         "earnings",
       ].map((key) => client.invalidateQueries({ queryKey: [key] })),
     );
@@ -122,7 +132,7 @@ export function AdminOrderDetailScreen({ id }: { id: string }) {
       />
       {error && <Notice error>{error}</Notice>}
       {order && (
-        <div className="space-y-5">
+        <div className="grid min-w-0 items-start gap-4 xl:grid-cols-2">
           <Card>
             <div className="mb-4 flex flex-wrap gap-3">
               <Badge>{order.operations.stage}</Badge>
@@ -131,8 +141,9 @@ export function AdminOrderDetailScreen({ id }: { id: string }) {
               ))}
             </div>
             <Details
+              omitEmpty
               values={{
-                Placed: new Date(order.createdAt).toLocaleString("en-IN"),
+                Placed: dateTime(order.createdAt),
                 Items: order.itemCount,
                 Total: money(order.total),
                 Method: order.paymentMethod.toUpperCase(),
@@ -158,10 +169,20 @@ export function AdminOrderDetailScreen({ id }: { id: string }) {
           {["dispatched", "out_for_delivery"].includes(order.status) &&
             !restricted && (
               <Notice>
-                The customer must confirm receipt in their order details. Only
-                then is the order marked delivered and the return window opened.
+                {order.returnEligibility && !order.returnEligibility.legacy
+                  ? "Record each parcel’s confirmed physical delivery time. Its 5-day return window opens independently."
+                  : "This earlier order retains its 24-hour return window after all shipments are delivered."}
               </Notice>
             )}
+          {!restricted && <OrderAccounting order={order} />}
+          {!restricted && (
+            <CoverRefundActions
+              key={`${order.id}:${order.accounting?.financialRevision}`}
+              order={order}
+              refresh={refresh}
+            />
+          )}
+          {!restricted && <ParcelLabels orderId={id} admin />}
           {!!order.settlements.length && (
             <Card>
               <h2 className="mb-4 text-lg font-bold">Payout & commission</h2>
@@ -180,12 +201,13 @@ export function AdminOrderDetailScreen({ id }: { id: string }) {
                   <Badge>{value.state}</Badge>
                   <p className="text-sm">{settlementNote(value)}</p>
                   <Details
+                    omitEmpty
                     values={{
                       "Net earnings": money(value.netPaise / 100),
                       Eligible: money(value.eligiblePaise / 100),
                       Commission: money(value.commissionPaise / 100),
                       "Payment verified": value.paymentVerified ? "Yes" : "No",
-                      "Release at": value.releaseAt,
+                      "Release at": dateTime(value.releaseAt),
                     }}
                   />
                 </div>
@@ -202,7 +224,7 @@ export function AdminOrderDetailScreen({ id }: { id: string }) {
           )}
           {!!order.returnCases?.length ? (
             <Card>
-              <h2 className="mb-4 text-lg font-bold">Returns & refunds</h2>
+              <h2 className="mb-4 text-lg font-bold">Returns & Refunds</h2>
               {order.refundStatus && (
                 <p className="mb-3 text-sm">
                   Refund status: {order.refundStatus}
@@ -216,21 +238,28 @@ export function AdminOrderDetailScreen({ id }: { id: string }) {
                   <Link
                     prefetch={false}
                     className="font-semibold text-purple-800"
-                    href={`/admin/support/${id}/${record.id}`}
+                    href={`/admin/support/${id}/${record.id}?tab=details`}
                   >
-                    {record.preference} · {record.status.replaceAll("_", " ")}
+                    Review Request ·{" "}
+                    {record.preference === "exchange" ? "Exchange" : "Refund"} ·{" "}
+                    {statusLabels[record.status as keyof typeof statusLabels] ??
+                      record.status.replaceAll("_", " ")}
                   </Link>
                   <Details
+                    omitEmpty
                     values={{
-                      Reason: record.reason,
+                      Reason:
+                        reasonLabels[
+                          record.reason as keyof typeof reasonLabels
+                        ] ?? record.reason,
                       Amount:
                         record.amount !== undefined
                           ? money(record.amount)
                           : undefined,
                       Method: record.refundMethod,
                       Reference: record.reference,
-                      Created: record.createdAt,
-                      Updated: record.updatedAt,
+                      Submitted: dateTime(record.createdAt),
+                      Updated: dateTime(record.updatedAt),
                     }}
                   />
                   {record.history.map((event, index) => (
@@ -247,6 +276,7 @@ export function AdminOrderDetailScreen({ id }: { id: string }) {
               <Card>
                 <h2 className="mb-4 font-bold">Earlier return request</h2>
                 <Details
+                  omitEmpty
                   values={{
                     Preference: order.returnPreference,
                     Reason: order.returnReason,
@@ -264,6 +294,7 @@ export function AdminOrderDetailScreen({ id }: { id: string }) {
           <Card>
             <h2 className="mb-4 text-lg font-bold">Customer & delivery</h2>
             <Details
+              omitEmpty
               values={{
                 Customer: order.shippingAddress.name,
                 Phone: order.shippingAddress.phone,
@@ -288,6 +319,7 @@ export function AdminOrderDetailScreen({ id }: { id: string }) {
               {order.location?.status === "captured" &&
               order.location.sample ? (
                 <Details
+                  omitEmpty
                   values={{
                     Latitude: order.location.sample.latitude.toFixed(6),
                     Longitude: order.location.sample.longitude.toFixed(6),
@@ -317,8 +349,12 @@ export function AdminOrderDetailScreen({ id }: { id: string }) {
           )}
           {order.sellers.map((seller) => (
             <Card key={seller.storeId}>
-              <h2 className="mb-4 text-lg font-bold">{seller.storeName}</h2>
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                <h2 className="text-lg font-bold">{seller.storeName}</h2>
+                <ShippingStatus status={seller.status} />
+              </div>
               <Details
+                omitEmpty
                 values={{
                   Seller: seller.ownerName,
                   Phone: seller.phone,
@@ -342,6 +378,40 @@ export function AdminOrderDetailScreen({ id }: { id: string }) {
                     Call seller
                   </a>
                 )}
+              {!restricted && !seller.returnParcels?.length && (
+                <DeliveryActions
+                  key={`${seller.storeId}:${seller.status}`}
+                  id={id}
+                  storeId={seller.storeId}
+                  storeName={seller.storeName}
+                  status={seller.status}
+                  disabled={
+                    busy ||
+                    query.isFetching ||
+                    query.isError ||
+                    !!seller.stockIssueOpen ||
+                    !!order.returnRequestedAt ||
+                    !!order.returnCases?.length ||
+                    (!!order.rto && order.rto.status !== "rejected")
+                  }
+                  refresh={refresh}
+                />
+              )}
+              {!restricted && (
+                <ParcelDeliveryActions
+                  id={id}
+                  seller={seller}
+                  disabled={
+                    busy ||
+                    query.isFetching ||
+                    query.isError ||
+                    !!seller.stockIssueOpen ||
+                    !!order.returnRequestedAt ||
+                    (!!order.rto && order.rto.status !== "rejected")
+                  }
+                  refresh={refresh}
+                />
+              )}
               <div className="mt-5 space-y-3">
                 {seller.items.map((item, index) => (
                   <p key={index} className="text-sm">
@@ -357,6 +427,7 @@ export function AdminOrderDetailScreen({ id }: { id: string }) {
           <Card>
             <h2 className="mb-4 text-lg font-bold">Dispatch & payment</h2>
             <Details
+              omitEmpty
               values={{
                 "Expected dispatch": order.expectedDispatchDate,
                 "Estimated delivery": order.deliveryEta,
@@ -385,10 +456,20 @@ export function AdminOrderDetailScreen({ id }: { id: string }) {
               {busy
                 ? "Preparing label…"
                 : order.label
-                  ? "View / print label"
-                  : "Generate shipping label"}
+                  ? "View / print packing manifest"
+                  : "Generate packing manifest"}
             </Button>
           )}
+          {!restricted &&
+            order.status === "placed" &&
+            order.sellers.some(
+              (seller) => seller.status === "ready_for_dispatch",
+            ) && (
+              <Notice>
+                Sellers confirm courier handover for their own parcels. Admin
+                manages subsequent delivery updates.
+              </Notice>
+            )}
         </div>
       )}
     </>

@@ -1,4 +1,5 @@
 "use client";
+import { ReturnShipment } from "../../../components/return-shipment";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -6,6 +7,7 @@ import { useAuth } from "../../auth/auth-provider";
 import { loadOwnedOrder } from "./owned-order";
 import { sellerOrderApi } from "./orders-api";
 import { SellerRtoPanel } from "./rto-panel";
+import { ReturnInspection } from "./return-inspection";
 import { StockIssue } from "./stock-issue";
 import {
   sellerLegacyReturnPresentation,
@@ -13,10 +15,12 @@ import {
 } from "./return-presentation";
 import { useScreenActive } from "../../../lib/hooks/use-page-active";
 import { reasonLabels } from "../../../lib/contracts/returns";
-import { money } from "../../../lib/format";
+import { dateTime, money } from "../../../lib/format";
+import styles from "../layout/seller-screens.module.css";
 import { settlementNote } from "../../../lib/earnings/settlement-model";
 import { FulfillmentTimeline } from "../../../components/fulfillment-timeline";
-import { ConfirmButton } from "../../../components/confirm-button";
+import { PreparationActions } from "./preparation-actions";
+import { ParcelLabels } from "../../shipping/parcel-labels";
 import {
   Badge,
   Button,
@@ -61,7 +65,19 @@ export function SellerOrderDetail({ id }: { id: string }) {
       void markViewed();
     }
   }, [order?.id, user?.id, id]);
-  async function refresh() {
+  async function refresh(inspectionOnly = false) {
+    if (inspectionOnly) {
+      await Promise.all([
+        client.invalidateQueries({
+          queryKey: ["seller-owned-order", user?.id, id],
+          exact: true,
+        }),
+        client.invalidateQueries({ queryKey: ["seller-orders", user?.id] }),
+        client.invalidateQueries({ queryKey: ["return-cases", user?.id, id] }),
+        client.invalidateQueries({ queryKey: ["return-admin", user?.id] }),
+      ]);
+      return;
+    }
     await Promise.all(
       [
         "seller-orders",
@@ -107,31 +123,56 @@ export function SellerOrderDetail({ id }: { id: string }) {
         </Notice>
       )}
       {order && (
-        <div className="space-y-5">
-          <Card>
-            <div className="mb-4 flex flex-wrap gap-3">
-              <Badge>{order.operations.stage}</Badge>
-              {order.operations.support.map((value) => (
-                <Badge key={value}>{value}</Badge>
+        <div className={`space-y-5 ${styles.detail}`}>
+          {!!order.returnEligibility && (
+            <Card>
+              <h2 className="mb-3 font-semibold">Return eligibility</h2>
+              <p className="mb-2 text-sm text-slate-500">
+                {order.returnEligibility.legacy
+                  ? "Original 24-hour order policy"
+                  : "5-day policy from each parcel’s confirmed physical delivery"}
+              </p>
+              {order.returnEligibility.items.map((line) => (
+                <p key={`${line.index}:${line.parcelId}`} className="text-sm">
+                  {order.items.find((item) => item.itemIndex === line.index)
+                    ?.name ?? "Item"}
+                  {line.parcelId ? ` · Parcel ${line.parcelId}` : ""}:{" "}
+                  {line.deadline
+                    ? `Return by ${new Date(line.deadline).toLocaleString("en-IN")}`
+                    : "Awaiting confirmed delivery"}
+                </p>
               ))}
-            </div>
-            <Details
-              values={{
-                Placed: new Date(order.createdAt).toLocaleString("en-IN"),
-                Status: order.status,
-                Items: order.items.reduce(
-                  (sum, item) => sum + item.quantity,
-                  0,
-                ),
-                "Your items total": order.reviewerRedacted
-                  ? "Hidden in review mode"
-                  : money(order.subtotal),
-                Payment: order.reviewerRedacted
-                  ? "Hidden in review mode"
-                  : `${order.paymentMethod} · ${order.paymentStatus}`,
-              }}
-            />
-          </Card>
+            </Card>
+          )}
+          <div className={styles.detailTop}>
+            <Card>
+              <div className="mb-4 flex flex-wrap gap-3">
+                <Badge>{order.operations.stage}</Badge>
+                {order.operations.support.map((value) => (
+                  <Badge key={value}>{value}</Badge>
+                ))}
+              </div>
+              <Details
+                values={{
+                  Placed: dateTime(order.createdAt),
+                  Status: order.status,
+                  Items: order.items.reduce(
+                    (sum, item) => sum + item.quantity,
+                    0,
+                  ),
+                  "Your items total": order.reviewerRedacted
+                    ? "Hidden in review mode"
+                    : money(order.subtotal),
+                  Payment: order.reviewerRedacted
+                    ? "Hidden in review mode"
+                    : `${order.paymentMethod} · ${order.paymentStatus}`,
+                }}
+              />
+            </Card>
+            {!order.reviewerOrder && order.status !== "cancelled" && (
+              <FulfillmentTimeline order={order} />
+            )}
+          </div>
           {order.cancellation && (
             <Notice>
               Cancelled by customer · {order.cancellation.reason} ·{" "}
@@ -140,65 +181,71 @@ export function SellerOrderDetail({ id }: { id: string }) {
                 ` Stock restored ${order.cancellation.stockRestoredAt}.`}
             </Notice>
           )}
-          <Card>
-            <h2 className="mb-4 text-lg font-bold">Items to fulfil</h2>
-            {order.items.map((item, index) => (
-              <div
-                key={index}
-                className="flex gap-4 border-t border-slate-100 py-4"
-              >
-                {item.coverImage && (
-                  <img
-                    src={item.coverImage}
-                    alt=""
-                    className="h-20 w-20 rounded-xl object-cover"
-                  />
-                )}
-                <div>
-                  <h3 className="font-semibold">{item.name}</h3>
-                  <p className="mt-2 text-sm">
-                    {[item.color, item.size].filter(Boolean).join(" / ")} ·
-                    Quantity {item.quantity}
-                  </p>
-                  {!order.reviewerRedacted && (
-                    <p className="mt-2 text-sm">
-                      {money(item.price)} each ·{" "}
-                      {money(item.price * item.quantity)}
-                    </p>
+          <div className={styles.detailTop}>
+            <Card>
+              <h2 className="mb-4 text-lg font-bold">Items to fulfil</h2>
+              {!order.reviewerRedacted && (
+                <p className="mb-4 text-sm text-slate-600">
+                  Prices below are your agreed selling prices. ZippCart markup
+                  and delivery charges are excluded from your 12% commission
+                  base.
+                </p>
+              )}
+              {order.items.map((item, index) => (
+                <div
+                  key={index}
+                  className="flex gap-4 border-t border-slate-100 py-4"
+                >
+                  {item.coverImage && (
+                    <img
+                      src={item.coverImage}
+                      alt=""
+                      className="h-20 w-20 rounded-xl object-cover"
+                    />
                   )}
+                  <div>
+                    <h3 className="font-semibold">{item.name}</h3>
+                    <p className="mt-2 text-sm">
+                      {[item.color, item.size].filter(Boolean).join(" / ")} ·
+                      Quantity {item.quantity}
+                    </p>
+                    {!order.reviewerRedacted && (
+                      <p className="mt-2 text-sm">
+                        {money(item.price)} each ·{" "}
+                        {money(item.price * item.quantity)}
+                      </p>
+                    )}
+                  </div>
                 </div>
-              </div>
-            ))}
-          </Card>
-          <Card>
-            <h2 className="mb-4 text-lg font-bold">Customer & delivery</h2>
-            {order.reviewerRedacted ? (
-              <Notice>
-                Customer and financial details are hidden in reviewer mode.
-              </Notice>
-            ) : (
-              <Details
-                values={{
-                  Customer: order.customer,
-                  Phone: order.shippingAddress.phone,
-                  Address: [
-                    order.shippingAddress.line1,
-                    order.shippingAddress.locality,
-                    order.shippingAddress.landmark,
-                    order.shippingAddress.district,
-                    order.shippingAddress.city,
-                    order.shippingAddress.state,
-                    order.shippingAddress.pincode,
-                  ]
-                    .filter(Boolean)
-                    .join(", "),
-                }}
-              />
-            )}
-          </Card>
-          {!order.reviewerOrder && order.status !== "cancelled" && (
-            <FulfillmentTimeline order={order} />
-          )}
+              ))}
+            </Card>
+            <Card>
+              <h2 className="mb-4 text-lg font-bold">Customer & delivery</h2>
+              {order.reviewerRedacted ? (
+                <Notice>
+                  Customer and financial details are hidden in reviewer mode.
+                </Notice>
+              ) : (
+                <Details
+                  values={{
+                    Customer: order.customer,
+                    Phone: order.shippingAddress.phone,
+                    Address: [
+                      order.shippingAddress.line1,
+                      order.shippingAddress.locality,
+                      order.shippingAddress.landmark,
+                      order.shippingAddress.district,
+                      order.shippingAddress.city,
+                      order.shippingAddress.state,
+                      order.shippingAddress.pincode,
+                    ]
+                      .filter(Boolean)
+                      .join(", "),
+                  }}
+                />
+              )}
+            </Card>
+          </div>
           {order.expectedDispatchDate && (
             <Notice>
               Scheduled dispatch:{" "}
@@ -273,14 +320,20 @@ export function SellerOrderDetail({ id }: { id: string }) {
                   <h3 className="font-semibold">
                     RET-{record.id.toUpperCase()} ·{" "}
                     {
-                      sellerReturnPresentation(record.status, record.preference)
-                        .title
+                      sellerReturnPresentation(
+                        record.status,
+                        record.preference,
+                        !!record.reverseVersion,
+                      ).title
                     }
                   </h3>
                   <p className="text-sm">
                     {
-                      sellerReturnPresentation(record.status, record.preference)
-                        .next
+                      sellerReturnPresentation(
+                        record.status,
+                        record.preference,
+                        !!record.reverseVersion,
+                      ).next
                     }
                   </p>
                   <p className="text-sm">
@@ -291,16 +344,52 @@ export function SellerOrderDetail({ id }: { id: string }) {
                   <p className="text-sm">
                     Replacement stock: {record.inventory?.replacement ?? "None"}
                   </p>
+                  <ReturnShipment shipment={record.reverse} />
+                  {record.replacement && (
+                    <Details
+                      values={{
+                        "Replacement courier": record.replacement.carrier,
+                        "Tracking reference": record.replacement.reference,
+                        Dispatched: dateTime(record.replacement.dispatchedAt),
+                      }}
+                    />
+                  )}
+                  {!query.isError && !order.reviewerRedacted && (
+                    <ReturnInspection
+                      key={`${record.id}:${record.version}`}
+                      orderId={order.id}
+                      record={record}
+                      refresh={() => refresh(true)}
+                    />
+                  )}
+                  {record.pickup && (
+                    <Details
+                      values={{
+                        "Pickup start": record.pickup.start,
+                        "Pickup end": record.pickup.end,
+                      }}
+                    />
+                  )}
                   {record.items.map((item, index) => (
-                    <p key={index} className="text-sm">
-                      {item.name} ·{" "}
-                      {[item.color, item.size].filter(Boolean).join(" / ")} ×{" "}
-                      {item.quantity}
-                      {record.preference === "exchange" &&
-                        ` · Replacement ${[item.exchangeColor, item.exchangeSize].filter(Boolean).join(" / ") || "Same variant"}`}
-                      {record.inventory?.inspectedAt &&
-                        ` · Restocked ${item.restockedQuantity ?? 0}`}
-                    </p>
+                    <div key={index} className="flex items-start gap-3 text-sm">
+                      {item.coverImage && (
+                        <img
+                          src={item.coverImage}
+                          alt=""
+                          loading="lazy"
+                          className="h-14 w-14 shrink-0 rounded-lg object-cover"
+                        />
+                      )}
+                      <p>
+                        {item.name} ·{" "}
+                        {[item.color, item.size].filter(Boolean).join(" / ")} ×{" "}
+                        {item.quantity}
+                        {record.preference === "exchange" &&
+                          ` · Replacement ${[item.exchangeColor, item.exchangeSize].filter(Boolean).join(" / ") || "Same variant"}`}
+                        {record.inventory?.inspectedAt &&
+                          ` · Restocked ${item.restockedQuantity ?? 0}`}
+                      </p>
+                    </div>
                   ))}
                   {record.inventory?.inspectedAt && (
                     <p className="text-xs">
@@ -311,26 +400,14 @@ export function SellerOrderDetail({ id }: { id: string }) {
               ))}
             </Card>
           )}
-          {!order.reviewerRedacted &&
-            ["placed", "preparing", "packed", "ready_for_dispatch"].includes(
-              order.status,
-            ) && (
-              <ConfirmButton
-                label="Mark Dispatched"
-                title="Confirm handover to admin"
-                message="Confirm only after packing every item and physically handing this parcel to Admin for delivery."
-                disabled={
-                  scheduledForLater ||
-                  !!order.stockIssue?.open ||
-                  query.isError ||
-                  query.isFetching
-                }
-                onConfirm={async () => {
-                  await sellerOrderApi.dispatch(id);
-                  await refresh();
-                }}
-              />
-            )}
+          {!order.reviewerRedacted && (
+            <PreparationActions
+              order={order}
+              disabled={query.isError || query.isFetching}
+              refresh={refresh}
+            />
+          )}
+          {!order.reviewerRedacted && <ParcelLabels orderId={id} />}
           {!order.reviewerRedacted && !query.isError && (
             <StockIssue order={order} refresh={refresh} />
           )}

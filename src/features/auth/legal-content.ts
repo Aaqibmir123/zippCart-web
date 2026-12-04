@@ -36,6 +36,38 @@ export const termsDocument: LegalDocument = {
       body: "You can review saved orders in Order history. Reordering adds the selected products and quantities to your cart for another review before checkout; it does not automatically place an order.",
     },
     {
+      title: "Return & Refund Policy",
+      body: "For new orders carrying the 5-day parcel policy, request a voluntary return within 5 calendar days (120 elapsed hours) of the confirmed physical delivery time of each seller parcel. Each item's deadline appears in Order Details. Earlier orders and existing cases retain their original policy commitments.",
+    },
+    {
+      title: "Product condition and eligibility",
+      body: "Voluntary returns must be unused, unwashed and in original condition, with applicable tags intact. Reasonable try-on is permitted. No category-specific exclusion is currently active. Eligible remaining items and quantities may be requested separately within their own parcel deadlines; duplicate or excessive claims are not allowed.",
+    },
+    {
+      title: "Return charges and refund estimate",
+      body: "For voluntary returns due to personal preference, incorrect size selection or change of mind, the approved future reverse-shipping basis is the applicable original parcel shipping charge shown at checkout. Original delivery and COD charges are non-refundable for voluntary returns. The new reverse-shipping deduction is not currently active: the current refund estimate is the saved purchase price of the selected items, with no new reverse-shipping deduction. Any future deduction and partial-return allocation must be verified and disclosed before purchase and return confirmation.",
+    },
+    {
+      title: "Seller-fault claims and support",
+      body: "Verified damaged, defective, incorrect or misdescribed products have free return shipping. Damaged, defective, incorrect, misdescribed, missing and applicable late-delivery claims can be raised through Contact support even after the voluntary return window. The voluntary window and condition rules do not limit applicable statutory consumer remedies. Such claims require review; no automatic rejection based only on the voluntary deadline.",
+    },
+    {
+      title: "Refunds and exchanges",
+      body: "Requests are reviewed by Admin. Submission does not book collection or issue a refund. Approved prepaid refunds return to the original payment method; COD refunds use the confirmed UPI or bank details. The current estimated item refund and active deductions are shown before return submission. Exchange stock and inspection must be confirmed. No guaranteed completion timeline is currently offered.",
+    },
+    {
+      title: "Return & Exchange Shipping Cover",
+      body: "Currently unavailable for purchase. When offered, the optional ₹139 service is selected explicitly for each eligible original seller parcel. It covers one eligible voluntary return pickup OR one same-product size/color exchange with reverse pickup and replacement delivery. ZippCart bears covered shipping cost overruns. It is not unlimited returns, does not charge the merchandise again and does not extend the saved 120-hour parcel deadline starting at Admin-confirmed physical delivery. Existing orders retain their saved policy. Return rights remain available without this service and the current return-shipping deduction stays ₹0. Any future additional claim charges require prior disclosure and consent.",
+    },
+    {
+      title: "Shipping cover collection and refunds",
+      body: "Prepaid coverage requires verified payment. COD cover is payable on delivery and requires verified collection. Approval reserves coverage; physical reverse collection consumes it. Failed pickups remain the same claim. Pre-pickup rejection or cancellation releases the benefit after manual courier booking and expenses are resolved, without undisclosed penalties. Timely eligible claims continue after expiry. Verified seller-fault remedies never consume voluntary coverage. Inspection and replacement availability require Admin review; an unavailable replacement can be resolved as a refund in the same case. Collected service fees are refundable for canceled or undelivered parcels or inability to provide the promised service. Expiry alone does not refund unused coverage on a successfully delivered parcel. Approval is not proof of refund payment; follow recorded status and references. Statutory consumer remedies remain available beyond five days.",
+    },
+    {
+      title: "Shipping cover refund records",
+      body: "When offered, service-fee refunds are limited to verified collections. Prepaid refunds use the original payment channel; COD refunds require reconciled collection and verified manual payout evidence. Partial merchandise refunds do not automatically refund unrelated parcel cover. Applicable full-parcel seller-fault refunds and inability to provide the service require Admin review. Cancellation and undelivered-order refunds include each refundable cover fee once, excluding earlier fee refunds. Order details distinguish pending, failed and completed refunds; authorization alone is not completion. An order financial statement is not a tax invoice or paid receipt.",
+    },
+    {
       title: "Responsible use",
       body: "Do not attempt to access another person's account, interfere with the service or upload content you do not have permission to use. Only add profile information and photos you are entitled to share.",
     },

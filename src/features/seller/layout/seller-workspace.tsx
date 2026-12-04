@@ -1,5 +1,5 @@
 "use client";
-import type { PropsWithChildren } from "react";
+import { useState, type PropsWithChildren } from "react";
 import { usePathname } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { SessionBoundary } from "../../auth/session-boundary";
@@ -7,9 +7,11 @@ import { useAuth } from "../../auth/auth-provider";
 import { SellerAccess, useSellerSession } from "../session/seller-access";
 import { storeApi, storeQueryKey } from "../store/store-api";
 import { SellerSidebar } from "./seller-sidebar";
+import styles from "./seller-workspace.module.css";
 
 function SellerShell({ children }: PropsWithChildren) {
   const { user } = useAuth();
+  const [collapsed, setCollapsed] = useState(false);
   const application = usePathname().startsWith("/seller/application");
   const session = useSellerSession();
   // Share the existing query keys with onboarding; no separate identity source.
@@ -32,14 +34,16 @@ function SellerShell({ children }: PropsWithChildren) {
   const store = application ? registration.data?.store : session.data?.store;
   const invited = application ? invitation.data?.invitation : null;
   return (
-    <div className="min-h-dvh lg:grid lg:grid-cols-[17.5rem_minmax(0,1fr)]">
+    <div className={styles.workspace} data-collapsed={collapsed}>
       <SellerSidebar
         application={application}
         storeName={store?.storeName ?? invited?.storeName}
         category={store?.storeCategory ?? invited?.storeCategory}
+        collapsed={collapsed}
+        onCollapse={() => setCollapsed((value) => !value)}
       />
-      <main className="min-w-0 p-4 sm:p-7 lg:p-9">
-        <div className="mx-auto max-w-7xl">
+      <main id="seller-content" className={styles.main}>
+        <div className={styles.content}>
           <SellerAccess>{children}</SellerAccess>
         </div>
       </main>

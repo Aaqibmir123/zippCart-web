@@ -100,6 +100,16 @@ function draft(fields = {}) {
     quantities: {},
     active: true,
     creationKey: "creation-key",
+    shipping: {
+      weightGrams: "500",
+      lengthCm: "20",
+      widthCm: "15",
+      heightCm: "5",
+      codAvailable: true,
+      packagingType: "box",
+      packagingDescription: "",
+      measurementSource: "actual",
+    },
   };
 }
 
@@ -297,6 +307,7 @@ test("taxonomy request keeps its abort signal and rejects invalid API envelopes"
 test("changing the main seller category clears only the incompatible nested assignment", () => {
   let fields = draft({ categoryId: id(4), customCategory: "Handmade" }).fields;
   const module = loadDom({
+    "./product-form.module.css": { default: {} },
     react: { ...require("react"), useState: () => [false, () => {}] },
     "../../auth/auth-provider": { useAuth: () => ({ user: { id: "seller" } }) },
     "../../../lib/hooks/use-url-state": {
@@ -307,6 +318,8 @@ test("changing the main seller category clears only the incompatible nested assi
     "./use-product-editor": {
       useProductEditor: () => ({
         fields,
+        fieldErrors: {},
+        shipping: {},
         setFields: (update) => {
           fields = update(fields);
         },

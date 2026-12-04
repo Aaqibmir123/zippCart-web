@@ -1,4 +1,8 @@
 import { apiRequest } from "../../../lib/api/client";
+import type {
+  DeliveryAvailability,
+  SellerDeliveryEstimate,
+} from "../../../lib/contracts/logistics";
 
 import type {
   SellerProduct,
@@ -14,6 +18,24 @@ export type {
 } from "../../../lib/contracts/product";
 
 export const productApi = {
+  shippingAvailability: (signal?: AbortSignal) =>
+    apiRequest<DeliveryAvailability>("/seller/shipping/availability", {
+      method: "GET",
+      signal,
+    }),
+  deliveryEstimate: (
+    id: string,
+    body: {
+      destinationPin: string;
+      paymentMode: "prepaid" | "cod";
+      expectedShippingRevision: number;
+    },
+    signal?: AbortSignal,
+  ) =>
+    apiRequest<SellerDeliveryEstimate>(
+      `/seller/products/${encodeURIComponent(id)}/delivery-estimate`,
+      { method: "POST", body, signal },
+    ),
   list: (page: number, archived = false) =>
     apiRequest<{
       products: SellerProductSummary[];

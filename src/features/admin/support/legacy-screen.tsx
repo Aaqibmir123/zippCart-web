@@ -15,10 +15,16 @@ import {
   QueryState,
   Select,
 } from "../../../components/ui";
-export function LegacyScreen({ id }: { id?: string }) {
+export function LegacyScreen({
+  id,
+  embedded = false,
+}: {
+  id?: string;
+  embedded?: boolean;
+}) {
   const { user } = useAuth();
   const url = useUrlState();
-  const filter = url.get("status", "open") as ReturnFilter;
+  const filter = (embedded ? "all" : url.get("status", "all")) as ReturnFilter;
   const query = useInfiniteQuery({
     queryKey: ["admin-returns", user?.id, filter],
     initialPageParam: 1,
@@ -35,17 +41,21 @@ export function LegacyScreen({ id }: { id?: string }) {
   const order = detail.data?.order;
   return (
     <>
-      <Link
-        prefetch={false}
-        href={id ? "/admin/support/earlier" : "/admin/support"}
-        className="mb-5 inline-block text-purple-800"
-      >
-        ← {id ? "Earlier requests" : "Support"}
-      </Link>
-      <Heading
-        title="Earlier requests"
-        description="Read-only history. Open records require operations reconciliation; do not ask the customer to submit a duplicate request."
-      />
+      {!embedded && (
+        <>
+          <Link
+            prefetch={false}
+            href={id ? "/admin/support/earlier" : "/admin/support"}
+            className="mb-5 inline-block text-purple-800"
+          >
+            ← {id ? "Archived records" : "Returns & Refunds"}
+          </Link>
+          <Heading
+            title="Archived return records"
+            description="Read-only history. Open records require operations reconciliation; do not ask the customer to submit a duplicate request."
+          />
+        </>
+      )}
       {id ? (
         <>
           <QueryState
@@ -122,14 +132,16 @@ export function LegacyScreen({ id }: { id?: string }) {
         </>
       ) : (
         <>
-          <div className="mb-5 max-w-xs">
-            <Select
-              label="Earlier request status"
-              value={filter}
-              onChange={(value) => url.set({ status: value })}
-              options={["open", "closed", "all"]}
-            />
-          </div>
+          {!embedded && (
+            <div className="mb-5 max-w-xs">
+              <Select
+                label="Earlier request status"
+                value={filter}
+                onChange={(value) => url.set({ status: value })}
+                options={["open", "closed", "all"]}
+              />
+            </div>
+          )}
           <QueryState
             pending={query.isPending}
             error={query.error}

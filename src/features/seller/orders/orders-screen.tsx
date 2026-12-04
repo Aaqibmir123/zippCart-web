@@ -1,120 +1,122 @@
 "use client";
 import Link from "next/link";
-import { useInfiniteQuery } from "@tanstack/react-query";
-import { useAuth } from "../../auth/auth-provider";
-import { sellerOrderApi } from "./orders-api";
+import { useState } from "react";
+import { RefreshCw, Search, ShoppingBag } from "lucide-react";
+import { useSellerOrders } from "./use-seller-orders";
+import { SellerOrderList } from "./order-list";
 import {
   operationsOptions,
   groupOptions,
   type OperationsQueue,
 } from "../../../lib/contracts/operations";
-import { statusLabels } from "../../../lib/contracts/returns";
 import { useUrlState } from "../../../lib/hooks/use-url-state";
-import { useScreenActive } from "../../../lib/hooks/use-page-active";
-import { money } from "../../../lib/format";
 import {
-  Badge,
   Button,
-  Card,
+  Field,
   Heading,
   QueryState,
   Select,
 } from "../../../components/ui";
+import styles from "../layout/seller-screens.module.css";
+
 export function SellerOrdersScreen() {
-  const { user } = useAuth();
   const url = useUrlState();
-  const active = useScreenActive();
   const queue = url.get("queue", "all") as OperationsQueue;
-  const query = useInfiniteQuery({
-    queryKey: ["seller-orders", user?.id, queue],
-    initialPageParam: 1,
-    queryFn: ({ pageParam }) => sellerOrderApi.list(pageParam, queue),
-    getNextPageParam: (last) => last.nextPage ?? undefined,
-    enabled: active,
-    refetchInterval: active ? 30000 : false,
-  });
+  const query = useSellerOrders(queue);
+  const [search, setSearch] = useState("");
   const orders = query.data?.pages.flatMap((page) => page.orders) ?? [];
+  const normalized = search.trim().toLowerCase().replace(/^#/, "");
+  const visible = orders.filter((order) =>
+    `${order.id} ${order.customer} ${order.items.map((item) => item.name).join(" ")}`
+      .toLowerCase()
+      .includes(normalized),
+  );
+  const counts = query.data?.pages[0]?.queues;
   return (
     <>
       <Heading
         title="Customer orders"
-        description="Orders containing your store’s products."
+        description="Manage orders, preparation and fulfilment."
         actions={
-          <Button variant="secondary" onClick={() => void query.refetch()}>
+          <Button
+            variant="secondary"
+            disabled={query.isFetching}
+            onClick={() => void query.refetch()}
+          >
+            <RefreshCw size={14} aria-hidden="true" />
             Refresh orders
           </Button>
         }
       />
-      <div className="mb-5 max-w-md">
+      <nav
+        aria-label="Order views"
+        className={`${styles.tabs} ${styles.section}`}
+      >
+        {groupOptions.map((option) => (
+          <Link
+            key={option.key}
+            href={`/seller/orders?queue=${option.key}`}
+            prefetch={false}
+            aria-current={queue === option.key ? "page" : undefined}
+            className={styles.tab}
+          >
+            {option.label}
+            <span>{counts?.[option.key] ?? "—"}</span>
+          </Link>
+        ))}
+      </nav>
+      <div className={styles.toolbar}>
+        <Field
+          label="Search loaded orders"
+          id="seller-order-search"
+          name="orderSearch"
+          placeholder="Order ID, customer or product"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+        />
         <Select
           label="Order queue"
+          id="seller-order-queue"
           value={queue}
-          onChange={(value) => url.set({ queue: value })}
+          onChange={(value) => {
+            setSearch("");
+            url.set({ queue: value });
+          }}
           options={[...groupOptions, ...operationsOptions].map((option) => ({
             value: option.key,
-            label: `${option.label} (${query.data?.pages[0]?.queues[option.key] ?? "…"})`,
+            label: `${option.label} (${counts?.[option.key] ?? "…"})`,
           }))}
         />
       </div>
+      {query.data && (
+        <p className={styles.filterNote}>
+          {visible.length} shown · {query.data.pages[0]?.total ?? 0} orders in
+          this queue{normalized ? " · Search applies to loaded orders" : ""}
+        </p>
+      )}
       <QueryState
         pending={query.isPending}
         error={query.error}
         retry={() => void query.refetch()}
-        empty={query.isSuccess && !orders.length}
       />
-      <div className="grid gap-5 lg:grid-cols-2">
-        {orders.map((order) => (
-          <Card key={order.id}>
-            <div className="flex flex-wrap justify-between gap-3">
-              <h2 className="font-bold">#{order.id.slice(-8).toUpperCase()}</h2>
-              <Badge>{order.operations.stage}</Badge>
-            </div>
-            <div className="my-4 flex gap-3">
-              {order.items[0]?.coverImage && (
-                <img
-                  src={order.items[0].coverImage}
-                  alt=""
-                  loading="lazy"
-                  className="h-20 w-20 rounded-xl object-cover"
-                />
-              )}
-              <div>
-                <p className="font-semibold">{order.customer}</p>
-                <p className="mt-2 text-sm">
-                  {order.items
-                    .map((item) => `${item.quantity} × ${item.name}`)
-                    .join(", ")}
-                </p>
-              </div>
-            </div>
-            <p className="text-sm">
-              {order.reviewerRedacted
-                ? "Financial details hidden"
-                : `${money(order.subtotal)} · ${order.paymentMethod.toUpperCase()}`}
-            </p>
-            <p className="mt-2 text-xs">
-              {new Date(order.createdAt).toLocaleString("en-IN")} ·{" "}
-              {order.status.replaceAll("_", " ")}
-            </p>
-            {order.returnCases?.map((record) => (
-              <p key={record.id} className="mt-2 text-sm">
-                {record.preference}: {statusLabels[record.status]}
-              </p>
-            ))}
-            {order.returnRequestId && (
-              <p className="mt-2 text-xs">Return ID: {order.returnRequestId}</p>
-            )}
-            <Link
-              prefetch={false}
-              href={`/seller/orders/${order.id}`}
-              aria-label={`View order ${order.id.slice(-8)}`}
-              className="mt-5 inline-block font-semibold text-purple-800"
-            >
-              View order →
-            </Link>
-          </Card>
-        ))}
-      </div>
+      {!!visible.length && <SellerOrderList orders={visible} />}
+      {!visible.length && query.isSuccess && (
+        <div className={`${styles.panel} ${styles.empty}`}>
+          {normalized ? (
+            <Search size={30} aria-hidden="true" />
+          ) : (
+            <ShoppingBag size={30} aria-hidden="true" />
+          )}
+          <h2>
+            {normalized ? "No matching orders" : "No orders in this view"}
+          </h2>
+          <p>
+            {normalized
+              ? "Try another search or load more orders."
+              : "New orders will appear here when customers place them."}
+          </p>
+        </div>
+      )}
       {query.hasNextPage && (
         <Button
           className="mt-5"
@@ -122,7 +124,7 @@ export function SellerOrdersScreen() {
           disabled={query.isFetchingNextPage}
           onClick={() => void query.fetchNextPage()}
         >
-          Load more orders
+          {query.isFetchingNextPage ? "Loading orders…" : "Load more orders"}
         </Button>
       )}
     </>

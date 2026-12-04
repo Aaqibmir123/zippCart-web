@@ -10,7 +10,7 @@ export const queueOptions = [
   { key: "delivered", label: "Delivered", color: "#187A53", bg: "#E3F6ED" },
   {
     key: "return_window",
-    label: "24-hour window",
+    label: "Return window",
     color: "#8A5A0A",
     bg: "#FFF5E3",
   },
@@ -29,6 +29,9 @@ export type OrderQueue =
   | "all"
   | "active"
   | "history"
+  | "shipment_dispatched"
+  | "shipment_out_for_delivery"
+  | "shipment_delivered"
   | (typeof queueOptions)[number]["key"];
 export type AdminAnalytics = {
   days: number;
@@ -58,18 +61,34 @@ export type AdminAnalytics = {
   }[];
   topProducts: { id: string; name: string; units: number; value: number }[];
 };
-export function useAdminAnalytics(days = 7, enabled = true) {
+function useAdminReport<T>(
+  key: number | string,
+  params: string,
+  enabled: boolean,
+) {
   const { user } = useAuth();
   const active = useScreenActive(enabled);
   return useQuery({
-    queryKey: ["admin-analytics", user?.id, days],
+    queryKey: ["admin-analytics", user?.id, key],
     queryFn: ({ signal }) =>
-      apiRequest<AdminAnalytics>(`/admin/analytics?days=${days}`, {
+      apiRequest<T>(`/admin/analytics?${params}`, {
         method: "GET",
         timeoutMs: 20000,
         signal,
       }),
     enabled: active && !!user?.roles?.includes("admin"),
+    staleTime: 30000,
     refetchInterval: active ? 30000 : false,
   });
+}
+
+export function useAdminAnalytics(days = 7, enabled = true) {
+  return useAdminReport<AdminAnalytics>(days, `days=${days}`, enabled);
+}
+
+export function useAdminQueueCounts(enabled = true) {
+  return useAdminReport<{
+    queues: AdminAnalytics["queues"];
+    updatedAt: string;
+  }>("queues", "view=queues", enabled);
 }

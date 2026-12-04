@@ -1,7 +1,7 @@
 "use client";
 import { useRef, useState } from "react";
 import type { AdminAction, ReturnCase } from "../../../lib/contracts/returns";
-import { requestKey, statusLabels } from "../../../lib/contracts/returns";
+import { requestKey } from "../../../lib/contracts/returns";
 import {
   actionsFor,
   inspectionItems,
@@ -41,11 +41,20 @@ export function CaseActions({
     reference: "",
     instructions: "",
     carrier: "",
-    quantity: "",
+    quantity: record.inspection
+      ? String(record.inspection.receivedQuantity)
+      : "",
     amount: String(record.amount),
   });
   const [mode, setMode] = useState<"pickup" | "dropoff">("pickup");
-  const [sellable, setSellable] = useState<Record<number, string>>({});
+  const [sellable, setSellable] = useState<Record<number, string>>(() =>
+    Object.fromEntries(
+      (record.inspection?.items ?? []).map((item) => [
+        item.index,
+        String(item.quantity),
+      ]),
+    ),
+  );
   const [photos, setPhotos] = useState<string[]>([]);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
@@ -71,9 +80,11 @@ export function CaseActions({
       "The collection window and arrangement are confirmed with the customer.",
     pickup_failed: "A collection attempt took place and failed.",
     picked_up: "The parcel was physically collected.",
-    received: "The returned parcel was physically received.",
+    received: record.reverseVersion
+      ? "The seller has received the complete parcel. Queue quality inspection; no outcome is recorded."
+      : "The returned parcel was physically received.",
     inspection_pass:
-      "I inspected the actual items and confirmed received and sellable quantities.",
+      "I reviewed the inspection evidence and confirmed the received and sellable quantities.",
     inspection_dispute:
       "The inspection issue is documented with photo evidence.",
     refund_complete: "Payment receipt verified and refund actually completed.",
@@ -194,12 +205,8 @@ export function CaseActions({
     );
   return (
     <Card>
-      <h2 className="mb-4 text-lg font-bold">Manage request</h2>
+      <h2 className="mb-4 text-lg font-bold">Admin decision</h2>
       <div className="space-y-5">
-        <Notice>
-          {statusLabels[record.status]} · Next valid actions:{" "}
-          {actions.map((item) => item.label).join(", ")}
-        </Notice>
         <Select
           label="Request action"
           value={action}

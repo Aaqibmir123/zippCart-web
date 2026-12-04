@@ -7,7 +7,7 @@ export const settlementOptions = [
   },
   {
     key: "return_window",
-    label: "24-hour hold",
+    label: "Return window hold",
     color: "#8A5A0A",
     bg: "#FFF3D9",
   },
@@ -69,7 +69,7 @@ export function releaseLabel(value: string) {
 }
 export function settlementNote(value: Settlement) {
   if (value.state === "awaiting_delivery")
-    return "24-hour return window starts when the customer confirms receipt.";
+    return "Awaiting delivery under the order’s saved policy. New orders use each parcel’s physical delivery time; earlier orders retain their original window.";
   if (value.state === "return_window")
     return `Return window ends ${releaseLabel(value.releaseAt!)}. Payout and commission stay on hold.`;
   if (value.state === "return_open")

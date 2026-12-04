@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "../../auth/auth-provider";
 import { adminShippingApi, type ShippingLabel } from "./shipping-api";
 import { clearLabelFiles, createShareableLabelPdf } from "./label-pdf";
-import { labelHtml } from "./label-html";
+import { labelHtml, labelPaymentText, manifestNotice } from "./label-html";
 import {
   Button,
   Card,
@@ -57,7 +57,9 @@ function LabelContent({ label }: { label: ShippingLabel }) {
         try {
           await navigator.share({
             files: [file],
-            title: "ZippCart shipping label",
+            title: label.manifestOnly
+              ? "ZippCart packing manifest"
+              : "ZippCart shipping label",
           });
           return;
         } catch (cause) {
@@ -129,8 +131,9 @@ function LabelContent({ label }: { label: ShippingLabel }) {
             Customer: label.customer.name,
             Address: label.customer.address,
             Phone: label.customer.phone,
-            Payment:
-              label.payment === "COD"
+            Payment: label.manifestOnly
+              ? labelPaymentText(label)
+              : label.payment === "COD"
                 ? `COD · Collect ${money(label.collectAmount)}`
                 : "Prepaid",
             Packages: label.packages,
@@ -146,15 +149,28 @@ function LabelContent({ label }: { label: ShippingLabel }) {
             </p>
           ))}
         </div>
-        <p className="mt-6 text-xs text-slate-500">
-          Fulfilled by ZippCart. Keep this label securely attached to the
-          shipment.
-        </p>
+        {label.manifestOnly ? (
+          <div className="mt-5 space-y-3">
+            <Notice>{manifestNotice}</Notice>
+            {label.parcels?.map((parcel, index) => (
+              <p key={parcel.id} className="break-all text-sm">
+                Parcel {index + 1}: {parcel.id} · Seller {parcel.storeId} ·{" "}
+                {parcel.courier} · Original COD allocation:{" "}
+                {money(parcel.codCollectPaise / 100)}
+              </p>
+            ))}
+          </div>
+        ) : (
+          <p className="mt-6 text-xs text-slate-500">
+            Fulfilled by ZippCart. Keep this label securely attached to the
+            shipment.
+          </p>
+        )}
       </Card>
       {error && <Notice error>{error}</Notice>}
       <div className="mt-5 flex flex-wrap gap-3">
         <Button disabled={!qr || busy} onClick={() => void print()}>
-          Print label
+          {label.manifestOnly ? "Print packing manifest" : "Print label"}
         </Button>
         <Button
           variant="secondary"
@@ -192,7 +208,11 @@ export function LabelScreen({ id }: { id: string }) {
         ← Order details
       </Link>
       <Heading
-        title="Shipping label"
+        title={
+          query.data?.label.manifestOnly === false
+            ? "Shipping label"
+            : "Packing manifest"
+        }
         description="Preview, print or share a PDF."
       />
       {user?.reviewer ? (

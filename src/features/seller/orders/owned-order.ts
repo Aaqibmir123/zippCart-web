@@ -16,7 +16,7 @@ export async function loadOwnedOrder(
     if (visited.has(page))
       throw new Error("The order list returned an invalid pagination cursor.");
     visited.add(page);
-    const response = await sellerOrderApi.list(page, "all");
+    const response = await sellerOrderApi.list(page, "all", signal);
     const order = response.orders.find((item) => item.id === id);
     if (order) return order;
     page = response.nextPage;

@@ -21,13 +21,18 @@ export function DocumentUpload({
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState("");
   return (
-    <div className="space-y-3 rounded-xl border border-purple-100 p-4">
-      <h3 className="font-semibold">{label}</h3>
+    <div className="min-w-0 space-y-3 rounded-2xl border border-dashed border-purple-200 bg-purple-50/30 p-4 sm:p-5">
+      <h3 className="text-sm font-semibold text-slate-900">{label}</h3>
+      {!value && (
+        <p className="text-xs leading-5 text-slate-600">
+          Clear photo · JPEG, PNG or WebP · up to 1 MB after processing
+        </p>
+      )}
       {value?.uri && (
         <img
           src={value.uri}
           alt={`${label} preview`}
-          className="max-h-52 w-full rounded-xl object-contain"
+          className="h-40 w-full rounded-xl bg-white object-contain"
         />
       )}
       {value?.saved && (

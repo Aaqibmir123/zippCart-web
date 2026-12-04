@@ -8,7 +8,8 @@ import {
 } from "../../../lib/contracts/returns";
 import { supportApi } from "./support-api";
 import { EvidencePhotos } from "./evidence-photos";
-import { eventLabels } from "./support-model";
+import { dateTime } from "../../../lib/format";
+import { eventLabels, isChatMessage } from "./support-model";
 import { Button, Card, Notice, TextArea } from "../../../components/ui";
 export function Conversation({
   record,
@@ -55,7 +56,7 @@ export function Conversation({
           Jump to latest
         </Button>
       </div>
-      {record.history.map((event) => (
+      {record.history.filter(isChatMessage).map((event) => (
         <Card
           key={event.id}
           className={
@@ -64,7 +65,11 @@ export function Conversation({
         >
           <p className="text-sm font-bold">
             {eventLabels[event.action] ?? event.action} ·{" "}
-            {event.actor === "admin" ? "You" : "Customer"}
+            {event.actor === "admin"
+              ? "You"
+              : event.actor === "seller"
+                ? "Seller"
+                : "Customer"}
           </p>
           <p className="my-3 whitespace-pre-wrap text-sm leading-7">
             {event.note}
@@ -72,9 +77,7 @@ export function Conversation({
           {!!event.photoIds.length && (
             <EvidencePhotos orderId={record.orderId} ids={event.photoIds} />
           )}
-          <p className="mt-3 text-xs text-slate-500">
-            {new Date(event.at).toLocaleString("en-IN")}
-          </p>
+          <p className="mt-3 text-xs text-slate-500">{dateTime(event.at)}</p>
         </Card>
       ))}
       <div ref={latest} />

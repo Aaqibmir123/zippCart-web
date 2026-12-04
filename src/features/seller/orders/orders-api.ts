@@ -6,6 +6,13 @@ import { Settlement } from "../../../lib/earnings/settlement-model";
 import { RtoRecord } from "../../../lib/api/rto-api";
 
 export type SellerOrder = {
+  returnEligibility?: import("../../../lib/contracts/returns").ReturnEligibility;
+  fulfillmentVersion?: number;
+  parcels?: {
+    id: string;
+    dispatchedAt: string | null;
+    items?: { name: string; quantity: number; color?: string; size?: string }[];
+  }[];
   reviewerOrder?: boolean;
   rto?: RtoRecord | null;
   cancellation?:
@@ -43,11 +50,18 @@ export type SellerOrder = {
   returnReviewedAt: string | null;
   returnCompletedAt: string | null;
   returnCases?: {
+    version: number;
+    inspection?: import("../../../lib/contracts/returns").ReturnCase["inspection"];
+    replacement?: import("../../../lib/contracts/returns").ReturnCase["replacement"];
+    reverseVersion?: number;
+    reverse?: import("../../../lib/contracts/returns").ReverseShipment;
+    pickup?: import("../../../lib/contracts/returns").Pickup;
     id: string;
     status: ReturnStatus;
     preference: "refund" | "exchange";
     reason: string;
     items: {
+      index: number;
       name: string;
       quantity: number;
       color?: string;
@@ -55,6 +69,7 @@ export type SellerOrder = {
       exchangeColor?: string;
       exchangeSize?: string;
       restockedQuantity?: number;
+      coverImage?: string | null;
     }[];
     inventory?: {
       replacement?: "reserved" | "released" | "dispatched";
@@ -87,21 +102,39 @@ export type SellerOrderSummary = {
   returnRequests: number;
 };
 export const sellerOrderApi = {
+  inspectReturn: (
+    orderId: string,
+    caseId: string,
+    body: {
+      action: "seller_inspection";
+      version: number;
+      clientKey: string;
+      outcome: "accepted" | "issue";
+      receivedQuantity: number;
+      note: string;
+      items: { index: number; quantity: number }[];
+    },
+  ) =>
+    apiRequest(`/returns/seller/orders/${orderId}/${caseId}/inspection`, {
+      body,
+    }),
+  dispatch: (id: string, parcelId?: string) =>
+    apiRequest<{ order: SellerOrder }>(`/seller/orders/${id}/dispatch`, {
+      body: parcelId ? { parcelId } : {},
+    }),
   viewed: (id: string) => apiRequest(`/seller/orders/${id}/viewed`, {}),
   reportStockIssue: (id: string, note: string) =>
     apiRequest<{ order: SellerOrder }>(`/seller/orders/${id}/stock-issue`, {
       body: { note },
     }),
-  list: (page: number, queue: OperationsQueue = "all") =>
+  list: (page: number, queue: OperationsQueue = "all", signal?: AbortSignal) =>
     apiRequest<{
       orders: SellerOrder[];
       summary: SellerOrderSummary;
       queues: Record<OperationsQueue, number>;
       total: number;
       nextPage: number | null;
-    }>(`/seller/orders?page=${page}&queue=${queue}`, { method: "GET" }),
-  dispatch: (id: string) =>
-    apiRequest<{ order: SellerOrder }>(`/seller/orders/${id}/dispatch`, {}),
+    }>(`/seller/orders?page=${page}&queue=${queue}`, { method: "GET", signal }),
   readyForDispatch: (id: string) =>
     apiRequest<{ order: SellerOrder }>(`/seller/orders/${id}/ready`, {}),
   setPreparationStatus: (id: string, status: "preparing" | "packed") =>

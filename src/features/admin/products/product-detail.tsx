@@ -15,6 +15,8 @@ import {
 } from "../../../components/ui";
 import { ProductPreview } from "../../../components/product-preview";
 import { ApprovalPlacement } from "./approval-placement";
+import { ProductRatePreview } from "./product-rate-preview";
+import { ProductShippingForm } from "./product-shipping";
 import type { ReviewPlacementInput } from "../../../lib/products/category-placement";
 
 export function ProductDetail({ id }: { id: string }) {
@@ -130,6 +132,22 @@ export function ProductDetail({ id }: { id: string }) {
       {error && <Notice error>{error}</Notice>}
       {product && (
         <div className="space-y-5">
+          {!user?.reviewer && !product.archivedAt && (
+            <ProductShippingForm
+              key={`${id}:${product.shipping?.revision ?? 0}`}
+              id={id}
+              shipping={product.shipping ?? { revision: 0, profile: null }}
+              disabled={busy || query.isFetching || query.isError}
+              refresh={() => query.refetch()}
+            />
+          )}
+          {!user?.reviewer && !product.archivedAt && (
+            <ProductRatePreview
+              key={`${product.id}:${product.shipping?.revision ?? 0}:${product.submissionVersion}:${product.pickupPin ?? ""}`}
+              product={product}
+              disabled={busy || query.isFetching || query.isError}
+            />
+          )}
           {product.rejectionReason && (
             <Notice error>{product.rejectionReason}</Notice>
           )}

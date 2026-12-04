@@ -20,6 +20,10 @@ export function OverviewScreen() {
     : 7;
   const query = useAdminAnalytics(days);
   const data = query.data;
+  const dailyMaximum = Math.max(
+    1,
+    ...(data?.daily.map((day) => day.value) ?? []),
+  );
   return (
     <>
       <Heading
@@ -132,7 +136,7 @@ export function OverviewScreen() {
                   <meter
                     aria-label={`${day.date}: ${day.orders} orders, ${money(day.value)}`}
                     min={0}
-                    max={Math.max(1, ...data.daily.map((item) => item.value))}
+                    max={dailyMaximum}
                     value={day.value}
                     className="mt-2 h-3 w-full accent-purple-600"
                   />

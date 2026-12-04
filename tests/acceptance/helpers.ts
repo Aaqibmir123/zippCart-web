@@ -1,6 +1,40 @@
 import { expect, type Page, type APIRequestContext } from "@playwright/test";
 
 export type Fixture = Record<string, string>;
+
+// Existing binary-media boundary stays offline; product saves still exercise
+// the real application against the isolated acceptance database.
+export async function productPhotoFixture(page: Page, photo: string) {
+  const photoUrl = `https://res.cloudinary.com/packaging-test/image/upload/q_auto/v1/zippcart/product/${"a".repeat(64)}.jpg`;
+  await page.route("**/api/v1/media/products", (route) =>
+    route.fulfill({
+      status: 201,
+      contentType: "application/json",
+      headers: {
+        "Access-Control-Allow-Origin": "http://localhost:3200",
+        "Access-Control-Allow-Credentials": "true",
+        "Access-Control-Allow-Methods": "POST, OPTIONS",
+        "Access-Control-Allow-Headers": "Content-Type",
+      },
+      body: JSON.stringify({ url: photoUrl }),
+    }),
+  );
+  await page.route("https://res.cloudinary.com/packaging-test/**", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "image/jpeg",
+      body: Buffer.from(photo.split(",")[1], "base64"),
+    }),
+  );
+  await page.route("**/api/v1/seller/products", async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    const body = route.request().postDataJSON();
+    expect(body.images).toEqual([photoUrl]);
+    await route.continue({
+      postData: JSON.stringify({ ...body, images: [photo] }),
+    });
+  });
+}
 export async function control(
   request: APIRequestContext,
   path: string,

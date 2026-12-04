@@ -14,7 +14,7 @@ function ModerationActions({ review }: { review: Review }) {
   const lock = useRef(false);
   const audit = useQuery({
     queryKey: ["reviews", "audit", review.id],
-    queryFn: () => adminReviewsApi.audit(review.id),
+    queryFn: ({ signal }) => adminReviewsApi.audit(review.id, signal),
     enabled: showAudit,
   });
   async function moderate(action: string) {
@@ -103,6 +103,8 @@ export function AdminReviewsScreen() {
       scope="admin"
       statuses={["all", "published", "reported", "hidden"]}
       fetchPage={adminReviewsApi.list}
+      staleTime={30000}
+      cancelOnUnmount
       actions={(review) => (
         <ModerationActions
           key={`${review.id}:${review.version}`}

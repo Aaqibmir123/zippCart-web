@@ -89,7 +89,7 @@ test("Admin resolves a Seller stock issue through the existing Attention workflo
     .getByRole("button", { name: "Report to admin", exact: true })
     .click();
   await expect(
-    page.getByRole("button", { name: "Mark Dispatched", exact: true }),
+    page.getByRole("button", { name: "Accept Order", exact: true }),
   ).toBeDisabled();
   const adminContext = await browser.newContext();
   const admin = await adminContext.newPage();
@@ -110,7 +110,7 @@ test("Admin resolves a Seller stock issue through the existing Attention workflo
   await expect(card).toHaveCount(0);
   await page.reload();
   await expect(
-    page.getByRole("button", { name: "Mark Dispatched", exact: true }),
+    page.getByRole("button", { name: "Accept Order", exact: true }),
   ).toBeEnabled();
   await adminContext.close();
 });
@@ -119,7 +119,9 @@ test("Support chat/evidence, pickup, inspection and confirmed manual refund", as
   page,
 }) => {
   await adminLogin(page);
-  await page.goto(`/admin/support/${data.deliveredOrderId}/${data.caseId}`);
+  await page.goto(
+    `/admin/support/${data.deliveredOrderId}/${data.caseId}?tab=messages`,
+  );
   await page
     .getByLabel("Message to customer")
     .fill("We will arrange collection for this parcel.");
@@ -144,7 +146,9 @@ test("Support chat/evidence, pickup, inspection and confirmed manual refund", as
       exact: true,
     }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Manage", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Request & decision", exact: true })
+    .click();
   async function action(
     value: string,
     confirmationLabel: string,
@@ -221,11 +225,13 @@ test("Support chat/evidence, pickup, inspection and confirmed manual refund", as
     ).json()
   ).cases;
   expect(records[0].status).toBe("refund_completed");
-  await page.getByRole("button", { name: "History", exact: true }).click();
+  await page.getByRole("button", { name: "Timeline", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: /^Refund completed/ }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Manage", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Request & decision", exact: true })
+    .click();
   await expect(
     page.getByText("ISOLATED-REFUND-RECEIPT", { exact: true }),
   ).toBeVisible();

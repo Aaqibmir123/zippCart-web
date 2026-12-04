@@ -16,12 +16,13 @@ import {
 } from "../../../components/ui";
 import { Dialog } from "../../../components/dialog";
 import { ConfirmButton } from "../../../components/confirm-button";
+import { gstStatusLabels } from "../../../lib/contracts/store";
 
 const documents: { name: DocumentName; label: string }[] = [
   { name: "storeFrontPhoto", label: "Store front" },
   { name: "aadhaarCard", label: "Aadhaar card" },
   { name: "panCard", label: "PAN card" },
-  { name: "shopLicense", label: "Shop license" },
+  { name: "shopLicense", label: "Shop / trade licence" },
 ];
 function DocumentPreview({
   id,
@@ -81,6 +82,8 @@ export function StoreDetail({ id }: { id: string }) {
         "admin-stores",
         "admin-store-counts",
         "admin-store-detail",
+        "admin-sellers",
+        "admin-seller",
         "account-access",
         "store-registration",
         "admin-analytics",
@@ -127,6 +130,12 @@ export function StoreDetail({ id }: { id: string }) {
                 Address: store.fullAddress,
                 Locality: store.locality,
                 Pincode: store.pincode,
+                "GST status": store.gstStatus
+                  ? gstStatusLabels[store.gstStatus]
+                  : "Not provided",
+                ...(store.gstStatus === "registered"
+                  ? { GSTIN: store.gstin }
+                  : {}),
                 Status: store.isActive ? "Active" : "Inactive",
                 Availability: store.isOpen ? "Open" : "Closed",
                 Created: new Date(store.createdAt).toLocaleString("en-IN"),
@@ -157,15 +166,17 @@ export function StoreDetail({ id }: { id: string }) {
           <Card>
             <h2 className="mb-4 text-lg font-bold">Private documents</h2>
             <div className="flex flex-wrap gap-3">
-              {documents.map((item) => (
-                <Button
-                  key={item.name}
-                  variant="secondary"
-                  onClick={() => setDocument(item)}
-                >
-                  {item.label}
-                </Button>
-              ))}
+              {documents
+                .filter((item) => store.documents?.includes(item.name))
+                .map((item) => (
+                  <Button
+                    key={item.name}
+                    variant="secondary"
+                    onClick={() => setDocument(item)}
+                  >
+                    {item.label}
+                  </Button>
+                ))}
             </div>
           </Card>
           <Card>

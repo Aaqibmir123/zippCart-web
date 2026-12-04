@@ -1,5 +1,5 @@
 import { apiRequest } from "../../../lib/api/client";
-import { StoreSummary } from "../../../lib/contracts/store";
+import { StoreSummary, StoreGstDetails } from "../../../lib/contracts/store";
 
 export type RequestFilter = "pending" | "approved" | "rejected" | "all";
 export type DocumentName =
@@ -7,33 +7,35 @@ export type DocumentName =
   | "aadhaarCard"
   | "panCard"
   | "shopLicense";
-export type RequestDetail = StoreSummary & {
-  ownerFullName: string;
-  mobileNumber: string;
-  fullAddress: string;
-  payout:
-    | { method: "upi"; upiId: string }
-    | {
-        method: "bank";
-        accountHolder: string;
-        accountNumber: string;
-        ifsc: string;
-      };
-  termsVersion: string;
-  termsAcceptedAt: string;
-  reviewedAt: string | null;
-  reviewHistory?: { action: string; at: string; note?: string }[];
-};
+export type RequestDetail = StoreSummary &
+  StoreGstDetails & {
+    documents: DocumentName[];
+    ownerFullName: string;
+    mobileNumber: string;
+    fullAddress: string;
+    payout:
+      | { method: "upi"; upiId: string }
+      | {
+          method: "bank";
+          accountHolder: string;
+          accountNumber: string;
+          ifsc: string;
+        };
+    termsVersion: string;
+    termsAcceptedAt: string;
+    reviewedAt: string | null;
+    reviewHistory?: { action: string; at: string; note?: string }[];
+  };
 export const adminStoreApi = {
-  list: (status: RequestFilter, cursor?: string) =>
+  list: (status: RequestFilter, cursor?: string, signal?: AbortSignal) =>
     apiRequest<{ stores: StoreSummary[]; nextCursor: string | null }>(
       `/admin/stores?status=${status}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
-      { method: "GET" },
+      { method: "GET", signal },
     ),
-  counts: () =>
+  counts: (signal?: AbortSignal) =>
     apiRequest<{ counts: Record<RequestFilter, number> }>(
       "/admin/stores/counts",
-      { method: "GET" },
+      { method: "GET", signal },
     ),
   detail: (id: string) =>
     apiRequest<{ store: RequestDetail }>(`/admin/stores/${id}`, {

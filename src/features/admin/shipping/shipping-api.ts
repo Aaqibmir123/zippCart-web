@@ -50,6 +50,7 @@ export type ReadyOrder =
     label: ShippingLabel | null;
     customerName?: string;
     storeNames?: string[];
+    shipments?: { storeId: string; status: string }[];
   };
 export type ShippingItem = {
   index?: number;
@@ -72,6 +73,149 @@ export type ShippingAddress = {
   pincode: string;
 };
 export type AdminOrderDetail = ReadyOrder & {
+  returnEligibility?: import("../../../lib/contracts/returns").ReturnEligibility;
+  accounting?: {
+    financialRevision?: number;
+    refundAudit?: {
+      key: string;
+      authorizedBy: string | null;
+      policyReason: string | null;
+      policyReference: string | null;
+      evidence: string | null;
+      lastAction: string | null;
+      lastActorId: string | null;
+    }[];
+    statement?: {
+      kind: "order_statement";
+      taxInvoice: false;
+      paidReceipt: false;
+      parcelCollections?: {
+        parcelId: string;
+        amountPaise: number;
+        serviceCollectedPaise: number;
+        reference: string;
+        at: string;
+      }[];
+      collectedPaise: number | null;
+      amountDuePaise: number | null;
+      recordedRefundedPaise: number;
+      refundHistoryComplete: boolean;
+      transactions: {
+        key: string;
+        reason: string;
+        channel: string;
+        amountPaise: number;
+        state: string;
+        reference: string | null;
+        authorizedAt: string;
+        updatedAt: string;
+        completedAt: string | null;
+        supersededAt: string | null;
+      }[];
+    };
+    shippingCoverPaise?: number;
+    shippingCover?: {
+      totalPaise: number;
+      parcels: {
+        parcelId: string;
+        feePaise: number;
+        state: string;
+        deadline: string | null;
+        caseId: string | null;
+        refundEligibility: string;
+        refundStatus?: string;
+        refundReference?: string | null;
+      }[];
+    };
+    collection?: {
+      verified: boolean;
+      actualCollectedPaise: number | null;
+      reference: string | null;
+      at: string | null;
+    };
+    claimShipping?: {
+      caseId: string;
+      parcelId: string | null;
+      storeId: string;
+      shippingCoverage: string;
+      sellerFaultVerified: boolean;
+      reverseExpensePaise: number | null;
+      replacementExpensePaise: number | null;
+      failedPickupExpensePaise: number | null;
+      refundAmountPaise: number | null;
+      refundStatus: string;
+      refundReference: string | null;
+      expenses: {
+        kind: string;
+        amountPaise: number;
+        reference: string;
+        at: string;
+      }[];
+    }[];
+    sellerSubtotalPaise: number;
+    markupSubtotalPaise: number;
+    shippingPaise: number;
+    codFeePaise: number;
+    customerTotalPaise: number;
+    actualShippingCostPaise: number | null;
+    actualCodCostPaise: number | null;
+    reconciliationRequired: boolean;
+    quotedShipping?: {
+      policyRevision: string;
+      expiresAt: string;
+      rateTerms?: { shippingGstInclusive: true };
+      parcels: {
+        id: string;
+        storeId: string;
+        courier: string;
+        rateId: string;
+        estimated?: boolean;
+        origin?: string | null;
+        destination?: string | null;
+        items?: {
+          productId: string;
+          quantity: number;
+          color: string;
+          size: string;
+        }[];
+        measurements: {
+          weightGrams: number;
+          lengthCm: number;
+          widthCm: number;
+          heightCm: number;
+        };
+        chargeableKg: number;
+        merchandisePaise: number;
+        shippingPaise: number;
+        codFeePaise: number;
+        codCollectPaise: number;
+        providerCodFeePaise?: number | null;
+      }[];
+    };
+    sellers: {
+      storeId: string;
+      sellerSubtotalPaise: number;
+      markupSubtotalPaise: number;
+      commissionPaise: number;
+      sellerPayoutPaise: number;
+      shipping?: {
+        customerShippingPaise: number;
+        customerCodFeePaise: number;
+        quotedProviderCodFeePaise: number | null;
+        originalCodCollectPaise: number;
+      };
+    }[];
+    refunds: {
+      caseId: string | null;
+      storeId: string | null;
+      status: string;
+      sellerRefundPaise: number;
+      markupRefundPaise: number;
+      shippingRefundPaise: number;
+      codRefundPaise?: number;
+      customerRefundPaise: number;
+    }[];
+  } | null;
   shippingAddress: ShippingAddress;
   billingAddress?: ShippingAddress;
   subtotal: number;
@@ -90,10 +234,23 @@ export type AdminOrderDetail = ReadyOrder & {
     address: string | null;
     status: string;
     stockIssueOpen?: boolean;
+    returnParcels?: {
+      id: string;
+      status: string;
+      deliveredAt: string | null;
+      items: import("../../../lib/contracts/returns").ReturnEligibility["items"];
+    }[];
     items: ShippingItem[];
   }[];
 };
 export type ShippingLabel = {
+  manifestOnly?: boolean;
+  parcels?: {
+    id: string;
+    storeId: string;
+    courier: string;
+    codCollectPaise: number;
+  }[];
   reference: string;
   generatedAt: string;
   orderId: string;
@@ -116,6 +273,8 @@ export type AdminOrdersPage = {
 };
 
 export const adminShippingApi = {
+  coverRefund: (id: string, body: Record<string, unknown>) =>
+    apiRequest(`/admin/shipping/${id}/cover-refund`, { body }),
   rto: rtoApi.adminList,
   rtoAction: (id: string, action: RtoAdminAction) =>
     rtoApi.adminAction(id, action),
@@ -154,19 +313,20 @@ export const adminShippingApi = {
       { method: "GET", signal: input.signal },
     );
   },
-  detail: (id: string) =>
+  detail: (id: string, signal?: AbortSignal) =>
     apiRequest<{ order: AdminOrderDetail }>(`/admin/shipping/${id}`, {
       method: "GET",
+      signal,
     }),
-  transit: (page = 1) =>
+  transit: (page = 1, signal?: AbortSignal) =>
     apiRequest<{ orders: ReadyOrder[]; nextPage: number | null }>(
       `/admin/shipping/in-transit?page=${page}`,
-      { method: "GET" },
+      { method: "GET", signal },
     ),
-  attention: (page = 1) =>
+  attention: (page = 1, signal?: AbortSignal) =>
     apiRequest<{ orders: AttentionOrder[]; nextPage: number | null }>(
       `/admin/shipping/attention?page=${page}`,
-      { method: "GET" },
+      { method: "GET", signal },
     ),
   resolve: (id: string, storeId: string, note: string) =>
     apiRequest(`/admin/shipping/${id}/resolve-issue`, {
@@ -191,6 +351,22 @@ export const adminShippingApi = {
   getLabel: (id: string) =>
     apiRequest<{ label: ShippingLabel }>(`/admin/shipping/${id}/label`, {
       method: "GET",
+    }),
+  advance: (
+    id: string,
+    storeId: string,
+    status: "out_for_delivery" | "delivered",
+    parcelId?: string,
+    deliveredAt?: string,
+  ) =>
+    apiRequest<{ order: ReadyOrder }>(`/admin/shipping/${id}/status`, {
+      method: "PATCH",
+      body: {
+        storeId,
+        status,
+        ...(parcelId ? { parcelId } : {}),
+        ...(deliveredAt ? { deliveredAt } : {}),
+      },
     }),
   dispatch: (id: string) =>
     apiRequest<{ order: ReadyOrder }>(`/admin/shipping/${id}/dispatch`, {

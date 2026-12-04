@@ -1,5 +1,7 @@
 "use client";
 import Link from "next/link";
+import dynamic from "next/dynamic";
+import { ShippingStatus } from "./shipping-status";
 import { useState } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useAuth } from "../../auth/auth-provider";
@@ -10,16 +12,13 @@ import {
 } from "./shipping-api";
 import {
   queueOptions,
-  useAdminAnalytics,
+  useAdminQueueCounts,
   type OrderQueue,
 } from "../overview/analytics-api";
 import { useUrlState } from "../../../lib/hooks/use-url-state";
 import { useScreenActive } from "../../../lib/hooks/use-page-active";
 import { money } from "../../../lib/format";
-import { StockAlerts } from "../../../components/stock-alerts";
-import { ResolveIssue } from "./resolve-issue";
 import {
-  Badge,
   Button,
   Card,
   Field,
@@ -28,6 +27,22 @@ import {
   QueryState,
   Select,
 } from "../../../components/ui";
+
+const StockAlerts = dynamic(
+  () =>
+    import("../../../components/stock-alerts").then(
+      (module) => module.StockAlerts,
+    ),
+  {
+    loading: () => <QueryState pending />,
+  },
+);
+const ResolveIssue = dynamic(
+  () => import("./resolve-issue").then((module) => module.ResolveIssue),
+  {
+    loading: () => <QueryState pending />,
+  },
+);
 
 export function ShippingScreen() {
   const { user } = useAuth();
@@ -55,9 +70,12 @@ export function ShippingScreen() {
       : { from: from.toISOString().slice(0, 10), to: today };
   const awaitingSearch =
     draft.trim().length > 0 && draft.trim().replace(/^#\s*/, "") !== search;
-  const analytics = useAdminAnalytics(
-    7,
-    active && tab === "all" && !search && dateFilter === "all",
+  const analytics = useAdminQueueCounts(
+    active &&
+      tab === "all" &&
+      !search &&
+      !awaitingSearch &&
+      dateFilter === "all",
   );
   const counts =
     !search && dateFilter === "all" && !analytics.isError
@@ -68,9 +86,9 @@ export function ShippingScreen() {
     initialPageParam: 1,
     queryFn: ({ pageParam, signal }) =>
       tab === "transit"
-        ? adminShippingApi.transit(Number(pageParam))
+        ? adminShippingApi.transit(Number(pageParam), signal)
         : tab === "attention"
-          ? adminShippingApi.attention(Number(pageParam))
+          ? adminShippingApi.attention(Number(pageParam), signal)
           : search
             ? adminShippingApi.search({
                 mode,
@@ -87,6 +105,7 @@ export function ShippingScreen() {
     getNextPageParam: (last) => last.nextPage ?? undefined,
     enabled: active && tab !== "stock" && !awaitingSearch,
     retry: false,
+    staleTime: 30000,
     refetchInterval: active && !awaitingSearch ? 30000 : false,
   });
   const orders = awaitingSearch
@@ -119,7 +138,7 @@ export function ShippingScreen() {
     <>
       <Heading
         title="Orders & shipping"
-        description="Find orders and coordinate fulfillment."
+        description="Manage seller shipments and record verified delivery updates."
         actions={
           <Link
             prefetch={false}
@@ -162,92 +181,123 @@ export function ShippingScreen() {
         <StockAlerts admin />
       ) : (
         <>
-          <Card className="mb-5">
-            <div className="grid items-end gap-4 sm:grid-cols-3">
-              <Select
-                label="Search mode"
-                value={mode}
-                onChange={(value) => {
-                  setDraft("");
-                  url.set({ mode: value, query: null });
-                }}
-                options={[
-                  { value: "reference", label: "Order ID" },
-                  ...(!user?.reviewer
-                    ? [{ value: "phone", label: "Customer phone" }]
-                    : []),
-                ]}
-              />
-              <form
-                className="flex items-end gap-2"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  submit();
-                }}
-              >
-                <Field
-                  label={
-                    mode === "reference"
-                      ? "Search by full or short Order ID"
-                      : "Search customer by phone"
-                  }
-                  value={draft}
-                  onChange={(event) => {
-                    setDraft(
-                      mode === "phone"
-                        ? event.target.value.replace(/\D/g, "").slice(0, 10)
-                        : event.target.value,
-                    );
-                    setError("");
-                  }}
-                />
-                <Button type="submit">Search</Button>
-              </form>
-              <Button
-                variant="secondary"
-                onClick={() => {
-                  setDraft("");
-                  setError("");
-                  url.set({ query: null });
-                }}
-              >
-                Clear search
-              </Button>
-            </div>
-            {error && <Notice error>{error}</Notice>}
-            <div className="mt-5 grid gap-4 sm:grid-cols-2">
-              <Select
-                label="Order queue"
-                value={queue}
-                onChange={(value) => url.set({ queue: value })}
-                options={[
-                  { value: "all", label: `All (${counts?.all ?? "—"})` },
-                  {
-                    value: "active",
-                    label: `Active (${counts?.active ?? "—"})`,
-                  },
-                  {
-                    value: "history",
-                    label: `History (${counts?.history ?? "—"})`,
-                  },
-                  ...queueOptions.map((value) => ({
-                    value: value.key,
-                    label: `${value.label} (${counts?.[value.key] ?? "—"})`,
-                  })),
-                ]}
-              />
-              <Select
-                label="Order date"
-                value={dateFilter}
-                onChange={(value) => url.set({ date: value })}
-                options={[
-                  { value: "all", label: "Any time" },
-                  { value: "today", label: "Today" },
-                  { value: "7d", label: "7 days" },
-                  { value: "30d", label: "30 days" },
-                ]}
-              />
-            </div>
+          <Card className="mb-6 border-purple-100 bg-gradient-to-br from-white to-purple-50/60">
+            {tab === "all" && (
+              <>
+                <div className="grid items-end gap-4 lg:grid-cols-[1fr_2fr_auto]">
+                  <Select
+                    label="Search mode"
+                    value={mode}
+                    onChange={(value) => {
+                      setDraft("");
+                      url.set({ mode: value, query: null });
+                    }}
+                    options={[
+                      { value: "reference", label: "Order ID" },
+                      ...(!user?.reviewer
+                        ? [{ value: "phone", label: "Customer phone" }]
+                        : []),
+                    ]}
+                  />
+                  <form
+                    className="flex items-end gap-2"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      submit();
+                    }}
+                  >
+                    <Field
+                      label={
+                        mode === "reference"
+                          ? "Search by full or short Order ID"
+                          : "Search customer by phone"
+                      }
+                      value={draft}
+                      onChange={(event) => {
+                        setDraft(
+                          mode === "phone"
+                            ? event.target.value.replace(/\D/g, "").slice(0, 10)
+                            : event.target.value,
+                        );
+                        setError("");
+                      }}
+                    />
+                    <Button type="submit">Search</Button>
+                  </form>
+                  <Button
+                    variant="secondary"
+                    onClick={() => {
+                      setDraft("");
+                      setError("");
+                      url.set({ query: null });
+                    }}
+                  >
+                    Clear search
+                  </Button>
+                </div>
+                {error && <Notice error>{error}</Notice>}
+                <div className="mt-5 grid gap-4 sm:grid-cols-2">
+                  <Select
+                    label="Order queue"
+                    value={queue}
+                    onChange={(value) => url.set({ queue: value })}
+                    options={[
+                      { value: "all", label: `All (${counts?.all ?? "—"})` },
+                      {
+                        value: "active",
+                        label: `Active (${counts?.active ?? "—"})`,
+                      },
+                      {
+                        value: "history",
+                        label: `History (${counts?.history ?? "—"})`,
+                      },
+                      {
+                        value: "shipment_dispatched",
+                        label: "Shipment: Dispatched",
+                      },
+                      {
+                        value: "shipment_out_for_delivery",
+                        label: "Shipment: Out for delivery",
+                      },
+                      {
+                        value: "shipment_delivered",
+                        label: "Shipment: Delivered (including partial orders)",
+                      },
+                      ...queueOptions.map((value) => ({
+                        value: value.key,
+                        label: `${value.label} (${counts?.[value.key] ?? "—"})`,
+                      })),
+                    ]}
+                  />
+                  <Select
+                    label="Order date"
+                    value={dateFilter}
+                    onChange={(value) => url.set({ date: value })}
+                    options={[
+                      { value: "all", label: "Any time" },
+                      { value: "today", label: "Today" },
+                      { value: "7d", label: "7 days" },
+                      { value: "30d", label: "30 days" },
+                    ]}
+                  />
+                </div>
+              </>
+            )}
+            {tab !== "all" && (
+              <p className="text-sm text-slate-600">
+                {tab === "transit"
+                  ? "Dispatched orders awaiting delivery. Open an order to update each seller shipment."
+                  : "Orders needing attention. Resolve stock and dispatch issues before proceeding."}
+              </p>
+            )}
+            <Button
+              className="mt-4"
+              variant="secondary"
+              disabled={query.isFetching}
+              onClick={() => void query.refetch()}
+            >
+              Refresh shipments
+            </Button>
           </Card>
           {tab === "all" &&
             !search &&
@@ -299,12 +349,15 @@ export function ShippingScreen() {
           )}
           <div className="grid gap-5 lg:grid-cols-2">
             {orders.map((order) => (
-              <Card key={order.id}>
+              <Card
+                key={order.id}
+                className="min-w-0 border-slate-200 shadow-sm transition-shadow hover:shadow-md"
+              >
                 <div className="flex flex-wrap justify-between gap-3">
                   <h2 className="font-bold">
                     #{order.publicReference ?? order.id.slice(-8).toUpperCase()}
                   </h2>
-                  <Badge>{order.operations.stage.replaceAll("_", " ")}</Badge>
+                  <ShippingStatus status={order.status} />
                 </div>
                 <p className="mt-3 text-sm">
                   {order.customerName} · {order.storeNames?.join(", ")}
@@ -317,6 +370,19 @@ export function ShippingScreen() {
                   {order.paymentMethod.toUpperCase()} ·{" "}
                   {order.status.replaceAll("_", " ")}
                 </p>
+                {!!order.shipments?.length && (
+                  <div className="mt-4 flex flex-wrap gap-2 border-t border-slate-100 pt-4">
+                    {order.shipments.map((shipment, index) => (
+                      <div
+                        key={shipment.storeId}
+                        className="flex items-center gap-2 text-xs text-slate-500"
+                      >
+                        <span>Shipment {index + 1}</span>
+                        <ShippingStatus status={shipment.status} />
+                      </div>
+                    ))}
+                  </div>
+                )}
                 {tab === "attention" && (
                   <>
                     <Notice error>

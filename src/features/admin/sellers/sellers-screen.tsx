@@ -38,8 +38,9 @@ export function SellersScreen() {
   const page = Math.min(1000, Math.max(1, Number(url.get("page", "1")) || 1));
   const query = useQuery({
     queryKey: ["admin-sellers", user?.id, q, account, onboarding, page],
-    queryFn: () => sellersApi.list({ q, account, onboarding, page }),
-    staleTime: 0,
+    queryFn: ({ signal }) =>
+      sellersApi.list({ q, account, onboarding, page }, signal),
+    staleTime: 30000,
   });
   function submit(event: FormEvent) {
     event.preventDefault();

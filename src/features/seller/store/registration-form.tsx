@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useStoreRegistration } from "./use-store-registration";
 import {
@@ -10,6 +10,7 @@ import {
   type StoreInvitation,
 } from "./registration-model";
 import type { StoreDetails } from "../../../lib/contracts/store";
+import { gstStatusLabels } from "../../../lib/contracts/store";
 import { OwnerPhoneVerification } from "./owner-phone-verification";
 import { DocumentUpload } from "./document-upload";
 import {
@@ -48,6 +49,15 @@ export function RegistrationFormScreen({
   const [termsOpen, setTermsOpen] = useState(false);
   const leave = () => (onLeave ? onLeave() : router.push(target));
   const { form, update, errors, busy, step } = state;
+  const formRef = useRef<HTMLFormElement>(null);
+  useLayoutEffect(() => {
+    if (!state.validationAttempt) return;
+    const invalid = formRef.current?.querySelector<HTMLElement>(
+      '[aria-invalid="true"]',
+    );
+    invalid?.focus({ preventScroll: true });
+    invalid?.scrollIntoView({ block: "center", behavior: "instant" });
+  }, [state.validationAttempt]);
   useEffect(() => {
     const warn = (event: BeforeUnloadEvent) => {
       event.preventDefault();
@@ -64,6 +74,8 @@ export function RegistrationFormScreen({
   ) {
     return (
       <Field
+        id={`store-${name}`}
+        name={name}
         label={label}
         value={String(form[name] ?? "")}
         onChange={(event) =>
@@ -92,23 +104,56 @@ export function RegistrationFormScreen({
       </Card>
     );
   return (
-    <>
+    <div className="mx-auto w-full max-w-4xl pb-6">
       <Heading
         title={existing ? "Edit store details" : "Register your store"}
-        description={`Step ${step + 1} of 4 · ${steps[step].title}`}
+        description={
+          existing
+            ? "Update your business information for Admin review."
+            : "Set up your business on ZippCart."
+        }
       />
-      <p className="mb-5 text-sm text-slate-600">{steps[step].subtitle}</p>
-      <div className="mb-5 flex flex-wrap gap-3">
+      <ol
+        aria-label="Registration progress"
+        className="mb-6 grid grid-cols-4 gap-1 rounded-2xl border border-purple-100 bg-gradient-to-r from-purple-50 to-pink-50 p-2 sm:gap-2 sm:p-3"
+      >
         {steps.map((item, index) => (
-          <span
+          <li
             key={item.label}
-            className={`rounded-full px-4 py-2 text-sm ${index === step ? "bg-purple-700 text-white" : "bg-purple-50 text-purple-800"}`}
+            aria-current={index === step ? "step" : undefined}
+            className={`flex min-w-0 flex-col items-center gap-2 rounded-xl px-1 py-3 text-xs font-semibold sm:flex-row sm:justify-center sm:px-3 sm:text-sm ${index === step ? "bg-white text-purple-800 shadow-sm" : "text-slate-600"}`}
           >
-            {index + 1}. {item.label}
-          </span>
+            <span
+              className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${index <= step ? "bg-purple-700 text-white" : "border border-purple-200 bg-white text-slate-600"}`}
+            >
+              {index + 1}
+            </span>
+            {item.label}
+          </li>
         ))}
-      </div>
-      <div className="space-y-5">
+      </ol>
+      <form
+        ref={formRef}
+        noValidate
+        aria-busy={busy}
+        onSubmit={async (event) => {
+          event.preventDefault();
+          if (await state.next())
+            window.scrollTo({ top: 0, behavior: "instant" });
+        }}
+        className="space-y-5"
+      >
+        <div className="px-1">
+          <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-purple-700">
+            Step {step + 1} of 4
+          </p>
+          <h2 className="text-xl font-bold tracking-tight text-slate-900">
+            {steps[step].title}
+          </h2>
+          <p className="mt-2 text-sm leading-6 text-slate-600">
+            {steps[step].subtitle}
+          </p>
+        </div>
         {step === 0 && (
           <>
             <Card>
@@ -117,10 +162,12 @@ export function RegistrationFormScreen({
                 {field("ownerName", "Owner full name")}
                 {field("mobile", "Seller login number", 10, true)}
                 <Select
+                  id="store-category"
                   label="Store category"
                   value={form.category}
                   onChange={(value) => update("category", value)}
                   disabled={busy}
+                  error={errors.category}
                   options={[
                     { value: "", label: "Choose category" },
                     ...storeCategories,
@@ -129,7 +176,6 @@ export function RegistrationFormScreen({
                 {form.category === "Other" &&
                   field("customCategory", "Your store category", 80)}
               </div>
-              {errors.category && <Notice error>{errors.category}</Notice>}
               {existing && (
                 <p className="mt-4 text-xs">
                   Your seller number stays linked to the store. Contact support
@@ -159,13 +205,52 @@ export function RegistrationFormScreen({
         )}
         {step === 2 && (
           <Card>
+            <div className="mb-6 grid gap-5 border-b border-slate-100 pb-6 sm:grid-cols-2">
+              <Select
+                id="store-gst-status"
+                label="GST status"
+                value={form.gstStatus}
+                onChange={(value) =>
+                  update("gstStatus", value as RegistrationForm["gstStatus"])
+                }
+                options={[
+                  { value: "", label: "Choose GST status" },
+                  ...Object.entries(gstStatusLabels).map(([value, label]) => ({
+                    value,
+                    label,
+                  })),
+                ]}
+                disabled={busy}
+                error={errors.gstStatus}
+              />
+              {form.gstStatus === "registered" && (
+                <Field
+                  id="store-gstin"
+                  name="gstin"
+                  label="GSTIN"
+                  value={form.gstin}
+                  onChange={(event) =>
+                    update("gstin", event.target.value.toUpperCase())
+                  }
+                  maxLength={15}
+                  autoCapitalize="characters"
+                  spellCheck={false}
+                  disabled={busy}
+                  error={errors.gstin}
+                />
+              )}
+              <p className="text-sm leading-6 text-slate-600 sm:col-span-2">
+                Select your current status. You can apply without GST
+                registration. Shop / trade licence is optional.
+              </p>
+            </div>
             <div className="grid gap-5 sm:grid-cols-2">
               {(
                 [
                   ["storePhoto", "Store front photo"],
                   ["aadhaarCard", "Aadhaar card"],
                   ["panCard", "PAN card"],
-                  ["shopLicense", "Shop license"],
+                  ["shopLicense", "Shop / trade licence (optional)"],
                 ] as const
               ).map(([name, label]) => (
                 <DocumentUpload
@@ -184,21 +269,27 @@ export function RegistrationFormScreen({
           <Card>
             <div className="space-y-5">
               <Select
+                id="store-payout-method"
                 label="Payout method"
                 value={form.payoutMethod}
                 onChange={(value) =>
                   update("payoutMethod", value as "upi" | "bank")
                 }
-                options={["upi", "bank"]}
+                options={[
+                  { value: "upi", label: "UPI" },
+                  { value: "bank", label: "Bank account" },
+                ]}
                 disabled={busy}
               />
               {form.payoutMethod === "upi" ? (
                 field("upi", "UPI ID", 256)
               ) : (
-                <>
+                <div className="grid gap-5 sm:grid-cols-2">
                   {field("accountHolder", "Account holder")}
                   {field("accountNumber", "Account number", 18, true)}
                   <Field
+                    id="store-ifsc"
+                    name="ifsc"
                     label="IFSC"
                     value={form.ifsc}
                     onChange={(event) =>
@@ -208,7 +299,7 @@ export function RegistrationFormScreen({
                     disabled={busy}
                     error={errors.ifsc}
                   />
-                </>
+                </div>
               )}
               <Button
                 variant="secondary"
@@ -225,14 +316,14 @@ export function RegistrationFormScreen({
                   </p>
                   <p>
                     By submitting, you agree to send your store photo, Aadhaar
-                    card, PAN card, shop license and payout details to ZippCart
-                    for seller registration. Your acceptance is recorded with
-                    this application.
+                    card, PAN card, any optional shop / trade licence and payout
+                    details to ZippCart for seller registration. Your acceptance
+                    is recorded with this application.
                   </p>
                   <p>
                     You confirm that you are authorised to register this store
-                    and that the supplied identity and shop license documents
-                    belong to the owner or business.
+                    and that the supplied identity and any optional licence
+                    documents belong to the owner or business.
                   </p>
                   <p>
                     A submitted registration requires review before a store
@@ -255,7 +346,7 @@ export function RegistrationFormScreen({
         {state.submissionError && (
           <Notice error>{state.submissionError}</Notice>
         )}
-        <div className="flex flex-wrap justify-between gap-3">
+        <div className="flex flex-wrap justify-between gap-3 border-t border-slate-200 pt-5 [&>button]:flex-1 sm:[&>button]:flex-none">
           {step ? (
             <Button variant="secondary" disabled={busy} onClick={state.back}>
               Previous step
@@ -270,13 +361,7 @@ export function RegistrationFormScreen({
               onConfirm={async () => leave()}
             />
           )}
-          <Button
-            disabled={busy}
-            onClick={async () => {
-              await state.next();
-              window.scrollTo({ top: 0, behavior: "smooth" });
-            }}
-          >
+          <Button type="submit" disabled={busy}>
             {busy
               ? "Saving…"
               : step === 3
@@ -286,7 +371,7 @@ export function RegistrationFormScreen({
                 : "Continue"}
           </Button>
         </div>
-      </div>
-    </>
+      </form>
+    </div>
   );
 }

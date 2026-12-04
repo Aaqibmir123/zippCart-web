@@ -1,9 +1,10 @@
 "use client";
 import Link from "next/link";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
 import {
   Bell,
+  ChevronLeft,
   ChevronRight,
   House,
   Menu,
@@ -15,15 +16,22 @@ import {
   Wallet,
   X,
 } from "lucide-react";
+import { useAuth } from "../../auth/auth-provider";
 import { LogoutButton } from "../../auth/logout-button";
+import styles from "./seller-workspace.module.css";
 
 const navigation = [
-  { label: "Home", href: "/seller", icon: House },
+  { label: "Home", href: "/seller", icon: House, group: "Workspace" },
   { label: "Orders", href: "/seller/orders", icon: ShoppingBag },
   { label: "Products", href: "/seller/products", icon: Package },
   { label: "Payouts & earnings", href: "/seller/earnings", icon: Wallet },
   { label: "Reviews", href: "/seller/reviews", icon: Star },
-  { label: "Notifications", href: "/seller/notifications", icon: Bell },
+  {
+    label: "Notifications",
+    href: "/seller/notifications",
+    icon: Bell,
+    group: "Manage",
+  },
   { label: "Store details", href: "/seller/store", icon: Store },
   { label: "Account settings", href: "/seller/settings", icon: Settings2 },
 ];
@@ -32,17 +40,22 @@ export function SellerSidebar({
   storeName,
   category,
   application,
+  collapsed,
+  onCollapse,
 }: {
   storeName?: string;
   category?: string;
   application: boolean;
+  collapsed: boolean;
+  onCollapse: () => void;
 }) {
   const pathname = usePathname();
+  const { user } = useAuth();
   const [open, setOpen] = useState(false);
   const drawer = useRef<HTMLDialogElement>(null);
   const menuTrigger = useRef<HTMLButtonElement>(null);
   function closeMenu(restoreFocus = false) {
-    if (drawer.current?.open) drawer.current.close();
+    drawer.current?.close();
     setOpen(false);
     if (restoreFocus) menuTrigger.current?.focus();
   }
@@ -50,7 +63,7 @@ export function SellerSidebar({
   useEffect(() => {
     if (!open) return;
     const element = drawer.current;
-    element?.showModal();
+    if (element && !element.open) element.showModal();
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
@@ -58,31 +71,45 @@ export function SellerSidebar({
       document.body.style.overflow = previousOverflow;
     };
   }, [open]);
-
+  const section =
+    navigation.find(({ href }) =>
+      href === "/seller"
+        ? pathname === href
+        : pathname === href || pathname.startsWith(href + "/"),
+    )?.label ?? "Your store";
   const content = (
     <>
       <Link
         href={application ? "/seller/application" : "/seller"}
         prefetch={false}
-        onClick={() => setOpen(false)}
-        className="mb-7 flex min-w-0 items-center gap-3 rounded-2xl border border-white/10 bg-white/5 p-4 transition-colors hover:bg-white/10"
+        onClick={() => closeMenu()}
+        className={styles.brand}
+        aria-label="ZippCart Seller home"
       >
-        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-purple-400 to-pink-400 text-white shadow-lg shadow-black/20">
-          <Store size={24} strokeWidth={1.8} aria-hidden="true" />
+        <span className={styles.brandMark}>
+          <ShoppingBag size={19} aria-hidden="true" />
         </span>
-        <span className="min-w-0">
-          <span className="block break-words text-base font-bold leading-6 tracking-tight text-white">
-            {storeName || "Your store"}
-          </span>
-          {category && (
-            <span className="mt-0.5 block truncate text-xs font-medium text-purple-200">
-              {category}
-            </span>
-          )}
+        <span className={styles.brandName}>
+          ZippCart<small>Seller workspace</small>
         </span>
       </Link>
-      <nav aria-label="seller dashboard" className="space-y-1.5">
-        {navigation.map(({ label, href: destination, icon: Icon }, index) => {
+      <Link
+        href={application ? "/seller/application" : "/seller/store"}
+        prefetch={false}
+        onClick={() => closeMenu()}
+        title={storeName || "Your store"}
+        className={styles.store}
+      >
+        <span className={styles.storeIcon}>
+          <Store size={18} aria-hidden="true" />
+        </span>
+        <span className={styles.storeText}>
+          <strong>{storeName || "Your store"}</strong>
+          <small>{category || "Store details"}</small>
+        </span>
+      </Link>
+      <nav aria-label="seller dashboard" className={styles.nav}>
+        {navigation.map(({ label, href: destination, icon: Icon, group }) => {
           const href =
             application && destination === "/seller/settings"
               ? "/account/settings"
@@ -92,56 +119,45 @@ export function SellerSidebar({
               ? pathname === href
               : pathname === href || pathname.startsWith(href + "/");
           return (
-            <div
-              key={href}
-              className={
-                index === 5 ? "mt-5 border-t border-white/10 pt-5" : undefined
-              }
-            >
+            <Fragment key={href}>
+              {group && <p className={styles.navGroup}>{group}</p>}
               <Link
                 href={href}
                 prefetch={false}
-                onClick={() => setOpen(false)}
+                onClick={() => closeMenu()}
+                title={label}
+                aria-label={label}
                 aria-current={active ? "page" : undefined}
-                className={`group flex min-h-12 items-center gap-3 rounded-xl px-3.5 py-3 text-sm font-semibold transition-colors duration-150 ${active ? "bg-white text-purple-950 shadow-sm" : "text-purple-100/80 hover:bg-white/10 hover:text-white"}`}
+                className={styles.navLink}
               >
-                <Icon
-                  size={20}
-                  strokeWidth={1.8}
-                  aria-hidden="true"
-                  className={
-                    active
-                      ? "text-purple-700"
-                      : "text-purple-200 group-hover:text-white"
-                  }
-                />
-                <span className="flex-1">{label}</span>
-                {active && (
-                  <ChevronRight
-                    size={16}
-                    aria-hidden="true"
-                    className="text-pink-500"
-                  />
-                )}
+                <Icon size={18} strokeWidth={1.8} aria-hidden="true" />
+                <span className={styles.navLabel}>{label}</span>
               </Link>
-            </div>
+            </Fragment>
           );
         })}
       </nav>
-      <div className="mt-auto border-t border-white/10 pt-5">
-        <LogoutButton className="w-full justify-start border-white/10 bg-white/5 text-purple-50 hover:bg-white/10 hover:text-white" />
+      <div className={styles.footer}>
+        <LogoutButton />
+        <button
+          type="button"
+          onClick={onCollapse}
+          aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          aria-expanded={!collapsed}
+          title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          className={`${styles.iconButton} ${styles.collapse}`}
+        >
+          {collapsed ? <ChevronRight size={17} /> : <ChevronLeft size={17} />}
+        </button>
       </div>
     </>
   );
   return (
     <>
-      <aside
-        aria-label="Seller sidebar"
-        className="sticky top-0 hidden h-dvh flex-col gap-5 overflow-y-auto border-r border-purple-950/10 bg-[#241638] p-5 shadow-xl shadow-purple-950/10 lg:flex"
-      >
+      <aside aria-label="Seller sidebar" className={styles.sidebar}>
         {content}
       </aside>
-      <header className="sticky top-0 z-20 flex min-w-0 items-center gap-3 border-b border-purple-100 bg-white/95 px-4 py-3 backdrop-blur lg:hidden">
+      <header className={styles.header}>
         <button
           ref={menuTrigger}
           type="button"
@@ -149,34 +165,52 @@ export function SellerSidebar({
           aria-expanded={open}
           aria-controls="seller-mobile-menu"
           onClick={() => setOpen(true)}
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-purple-50 text-purple-700 hover:bg-purple-100"
+          className={`${styles.iconButton} ${styles.menuButton}`}
         >
-          <Menu size={22} aria-hidden="true" />
+          <Menu size={20} aria-hidden="true" />
         </button>
-        <span className="min-w-0 flex-1 truncate text-sm font-bold text-slate-900">
-          {storeName || "Your store"}
-        </span>
-        <LogoutButton className="shrink-0 border-transparent px-2.5 text-xs text-rose-700 hover:bg-rose-50" />
+        <div className={styles.headerTitle}>
+          <strong>{application ? "Store registration" : section}</strong>
+          <span>{storeName || "Seller workspace"}</span>
+        </div>
+        {!application && (
+          <Link
+            href="/seller/notifications"
+            prefetch={false}
+            aria-label="Open notifications"
+            className={styles.headerLink}
+          >
+            <Bell size={19} aria-hidden="true" />
+          </Link>
+        )}
+        <Link
+          href={application ? "/account/settings" : "/seller/settings"}
+          prefetch={false}
+          aria-label="Your account"
+          className={styles.avatar}
+        >
+          {(user?.fullName?.trim().slice(0, 1) || "S").toUpperCase()}
+        </Link>
       </header>
       {open && (
         <dialog
           id="seller-mobile-menu"
           ref={drawer}
           aria-label="Seller menu"
+          className={styles.drawer}
           onCancel={(event) => {
             event.preventDefault();
             closeMenu(true);
           }}
-          className="fixed inset-y-0 left-0 m-0 h-dvh max-h-none w-[min(20rem,calc(100vw-2rem))] max-w-none overflow-y-auto rounded-r-3xl border-0 bg-[#241638] p-5 text-white shadow-2xl backdrop:bg-slate-950/40 backdrop:backdrop-blur-sm"
         >
-          <div className="flex min-h-full flex-col gap-5 pb-[env(safe-area-inset-bottom)]">
+          <div className={styles.drawerContent}>
             <button
               type="button"
               aria-label="Close seller menu"
               onClick={() => closeMenu(true)}
-              className="-mb-3 flex h-11 w-11 items-center justify-center self-end rounded-xl text-purple-100 hover:bg-white/10"
+              className={`${styles.iconButton} ${styles.drawerClose}`}
             >
-              <X size={22} aria-hidden="true" />
+              <X size={20} aria-hidden="true" />
             </button>
             {content}
           </div>

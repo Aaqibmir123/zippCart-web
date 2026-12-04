@@ -1,3 +1,9 @@
+import type {
+  ProductShipping,
+  ShippingMeasurements,
+  Packaging,
+} from "./logistics";
+
 export type ProductModeration = {
   moderationStatus?: "pending" | "approved" | "rejected" | "legacy";
   approvedVersion?: number;
@@ -13,6 +19,7 @@ export type SellerProduct = ProductModeration & {
     variantStock: { color: string; size: string; stock: number }[];
   };
   publicVersion?: SellerProduct | null;
+  coverImage?: string | null;
   canDelete?: boolean;
   id: string;
   name: string;
@@ -33,6 +40,8 @@ export type SellerProduct = ProductModeration & {
   inventoryRevision?: number;
   variantStock?: { color: string; size: string; stock: number }[];
   active: boolean;
+  shipping?: ProductShipping;
+  codAvailable?: boolean;
 };
 
 export type ProductColor = { name: string; images: string[] };
@@ -65,10 +74,16 @@ export type SellerProductInput = Omit<
   | "publicVersion"
   | "liveInventory"
   | "canDelete"
+  | "shipping"
   | keyof ProductModeration
 > & {
   sku: string;
+  mainImageIndex?: number;
   expectedInventoryRevision?: number;
   creationKey?: string;
   expectedSubmissionVersion?: number;
+  shippingMeasurements?: ShippingMeasurements;
+  packaging?: Packaging;
+  measurementSource?: "actual" | "suggested";
+  expectedShippingRevision?: number;
 };

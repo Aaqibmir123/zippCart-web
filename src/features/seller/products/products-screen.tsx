@@ -1,6 +1,8 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
+import { Package, Plus } from "lucide-react";
+import styles from "../layout/seller-screens.module.css";
 import { useAuth } from "../../auth/auth-provider";
 import { useSellerProducts, useSetSellerProductStatus } from "./use-products";
 import { useProductLifecycle } from "./use-product-lifecycle";
@@ -10,7 +12,6 @@ import { moderationLabel } from "../../../lib/products/moderation";
 import {
   Badge,
   Button,
-  Card,
   Field,
   Heading,
   Notice,
@@ -25,6 +26,7 @@ export function SellerProductsScreen() {
   const archived = url.get("archived") === "true";
   const filter = url.get("filter", "all");
   const search = url.get("search");
+  const sort = url.get("sort", "default");
   const query = useSellerProducts(user?.id, archived);
   const lifecycle = useProductLifecycle(user?.id);
   const status = useSetSellerProductStatus(user?.id);
@@ -32,23 +34,40 @@ export function SellerProductsScreen() {
   const products = query.data?.pages.flatMap((page) => page.products) ?? [];
   const enabled = query.data?.pages[0]?.lifecycleEnabled === true;
   const readOnly = user?.reviewer === true && !user.reviewerFullAccess;
-  const visible = products.filter(
-    (product) =>
-      (archived ||
-        filter === "all" ||
-        (filter === "pending"
-          ? product.moderationStatus === "pending" || !product.moderationStatus
-          : filter === "rejected"
-            ? product.moderationStatus === "rejected"
-            : filter === "listed"
-              ? product.active && !!product.approvedVersion
-              : !product.active)) &&
-      `${product.name} ${product.category} ${product.customCategory ?? ""} ${product.brand ?? ""}`
-        .toLowerCase()
-        .includes(search.trim().toLowerCase()),
-  );
+  const visible = products
+    .filter(
+      (product) =>
+        (archived ||
+          filter === "all" ||
+          (filter === "pending"
+            ? product.moderationStatus === "pending" ||
+              !product.moderationStatus
+            : filter === "rejected"
+              ? product.moderationStatus === "rejected"
+              : filter === "listed"
+                ? product.active && !!product.approvedVersion
+                : !product.active)) &&
+        `${product.name} ${product.category} ${product.customCategory ?? ""} ${product.brand ?? ""}`
+          .toLowerCase()
+          .includes(search.trim().toLowerCase()),
+    )
+    .sort((a, b) =>
+      sort === "name"
+        ? a.name.localeCompare(b.name)
+        : sort === "price-low"
+          ? a.price - b.price
+          : sort === "price-high"
+            ? b.price - a.price
+            : 0,
+    );
   return (
     <>
+      {["created", "updated"].includes(url.get("saved")) && (
+        <Notice>
+          Product {url.get("saved") === "created" ? "saved" : "updated"}{" "}
+          successfully. Changes requiring approval are submitted for review.
+        </Notice>
+      )}
       <Heading
         title={archived ? "Archived products" : "Your products"}
         description={`${query.data?.pages[0]?.total ?? 0} products in your catalogue`}
@@ -57,97 +76,142 @@ export function SellerProductsScreen() {
             <Link
               prefetch={false}
               href="/seller/products/new"
-              className="rounded-xl bg-purple-700 px-4 py-3 text-sm font-semibold text-white"
+              className={styles.primaryLink}
             >
-              Add product
+              <Plus size={15} aria-hidden="true" /> Add product
             </Link>
           )
         }
       />
-      <Card className="mb-6">
-        <div className="grid items-end gap-4 sm:grid-cols-3">
-          <Field
-            label="Search your products"
-            value={search}
-            onChange={(event) => url.set({ search: event.target.value }, true)}
-          />
+      <div className={styles.toolbar}>
+        <Field
+          label="Search your products"
+          placeholder="Product name, category or brand"
+          value={search}
+          onChange={(event) => url.set({ search: event.target.value }, true)}
+        />
+        <Select
+          label="Listing filter"
+          value={filter}
+          onChange={(value) => url.set({ filter: value })}
+          options={[
+            { value: "all", label: "All products" },
+            { value: "listed", label: "Listed" },
+            { value: "hidden", label: "Hidden" },
+            { value: "pending", label: "Pending review" },
+            { value: "rejected", label: "Rejected" },
+          ]}
+        />
+        {enabled && (
           <Select
-            label="Listing filter"
-            value={filter}
-            onChange={(value) => url.set({ filter: value })}
-            options={["all", "listed", "hidden", "pending", "rejected"]}
+            label="Catalogue view"
+            value={String(archived)}
+            onChange={(value) =>
+              url.set({ archived: value === "true" ? "true" : null })
+            }
+            options={[
+              { value: "false", label: "Current" },
+              { value: "true", label: "Archived" },
+            ]}
           />
-          {enabled && (
-            <Select
-              label="Catalogue view"
-              value={String(archived)}
-              onChange={(value) =>
-                url.set({ archived: value === "true" ? "true" : null })
-              }
-              options={[
-                { value: "false", label: "Current" },
-                { value: "true", label: "Archived" },
-              ]}
-            />
-          )}
-        </div>
-      </Card>
+        )}
+        <Select
+          label="Sort loaded products"
+          value={sort}
+          onChange={(value) => url.set({ sort: value })}
+          options={[
+            { value: "default", label: "Default order" },
+            { value: "name", label: "Name: A to Z" },
+            { value: "price-low", label: "Price: low to high" },
+            { value: "price-high", label: "Price: high to low" },
+          ]}
+        />
+      </div>
+      {query.data && (
+        <p className={styles.filterNote}>
+          {visible.length} shown of {query.data.pages[0]?.total ?? 0} products.
+          Search and sorting apply to loaded products.
+        </p>
+      )}
       {error && <Notice error>{error}</Notice>}
       <QueryState
         pending={query.isPending}
         error={query.error}
         retry={() => void query.refetch()}
-        empty={!visible.length && query.isSuccess}
       />
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className={styles.panel}>
+        {!!visible.length && (
+          <div
+            className={`${styles.listHeader} ${styles.productColumns}`}
+            aria-hidden="true"
+          >
+            <span>Product</span>
+            <span>Price</span>
+            <span>Stock</span>
+            <span>Listing status</span>
+          </div>
+        )}
         {visible.map((product) => (
-          <Card key={product.id}>
-            <div className="flex gap-4">
-              {product.coverImage && (
-                <img
-                  src={product.coverImage}
-                  alt=""
-                  loading="lazy"
-                  className="h-24 w-24 rounded-xl object-cover"
-                />
-              )}
+          <section key={product.id} className={styles.productRow}>
+            <div className={`${styles.productGrid} ${styles.productColumns}`}>
+              <div className={styles.identity}>
+                <span className={styles.thumbnail}>
+                  {product.coverImage && (
+                    <img
+                      src={product.coverImage}
+                      alt=""
+                      loading="lazy"
+                      width={52}
+                      height={62}
+                      decoding="async"
+                    />
+                  )}
+                  {!product.coverImage && (
+                    <Package size={22} aria-hidden="true" />
+                  )}
+                </span>
+                <div className={styles.name}>
+                  <h2>{product.name}</h2>
+                  <p className="my-2 text-sm">
+                    {product.category}
+                    {product.customCategory && ` · ${product.customCategory}`}
+                  </p>
+                  {product.sku && <p>SKU: {product.sku}</p>}
+                </div>
+              </div>
               <div>
-                <h2 className="font-bold">{product.name}</h2>
-                <p className="my-2 text-sm">
-                  {product.category}
-                  {product.customCategory && ` · ${product.customCategory}`}
-                </p>
-                <Badge>{moderationLabel(product)}</Badge>
-                <p className="mt-3 text-sm">
-                  {money(product.price)} · MRP {money(product.mrp)} · Stock{" "}
-                  {product.stock}
-                </p>
+                <p className={styles.amount}>{money(product.price)}</p>
+                <p className={styles.muted}>MRP {money(product.mrp)}</p>
+              </div>
+              <div className={styles.stock} data-empty={product.stock === 0}>
+                {product.stock} <small>available</small>
                 {!!product.exchangeReserved && (
-                  <p className="mt-2 text-sm">
+                  <p className={styles.muted}>
                     {product.exchangeReserved} reserved for exchanges
                   </p>
                 )}
               </div>
+              <div className={styles.productStatus}>
+                <Badge>{moderationLabel(product)}</Badge>
+              </div>
             </div>
             {product.rejectionReason && (
-              <p className="mt-3 text-sm text-rose-800">
-                {product.rejectionReason}
-              </p>
+              <p className={styles.rejection}>{product.rejectionReason}</p>
             )}
-            <div className="mt-5 flex flex-wrap items-center gap-3">
+            <div className={styles.productActions}>
               {!product.archivedAt && (
                 <>
                   <Link
                     prefetch={false}
                     href={`/seller/products/${product.id}/edit`}
-                    className="rounded-xl border border-purple-200 px-4 py-3 text-sm font-semibold text-purple-800"
+                    className={styles.outlineLink}
                   >
                     {readOnly ? "View product" : "Edit product"}
                   </Link>
                   <Link
                     prefetch={false}
                     href={`/seller/products/${product.id}/inventory`}
-                    className="rounded-xl border border-purple-200 px-4 py-3 text-sm font-semibold text-purple-800"
+                    className={styles.outlineLink}
                   >
                     Manage stock
                   </Link>
@@ -209,8 +273,23 @@ export function SellerProductsScreen() {
                 />
               )}
             </div>
-          </Card>
+          </section>
         ))}
+        {!visible.length && query.isSuccess && (
+          <div className={styles.empty}>
+            <Package size={30} aria-hidden="true" />
+            <h2>
+              {search || filter !== "all"
+                ? "No matching products"
+                : "Your catalogue starts here"}
+            </h2>
+            <p>
+              {search || filter !== "all"
+                ? "Try another filter or search term."
+                : "Add your first product when you are ready."}
+            </p>
+          </div>
+        )}
       </div>
       {query.hasNextPage && (
         <Button

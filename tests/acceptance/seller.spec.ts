@@ -5,6 +5,7 @@ import {
   api,
   confirm,
   noOverflow,
+  productPhotoFixture,
   type Fixture,
 } from "./helpers";
 let data: Fixture;
@@ -118,6 +119,7 @@ test("Catalogue status, URL search, live inventory, archive/restore/delete", asy
 test("Product creation validates prices, prepares browser photos and submits a real pending product", async ({
   page,
 }) => {
+  await productPhotoFixture(page, data.photo);
   await page.goto("/seller/products/new");
   await page
     .getByLabel("Product name", { exact: true })
@@ -126,11 +128,20 @@ test("Product creation validates prices, prepares browser photos and submits a r
   await page
     .getByLabel("Description", { exact: true })
     .fill("A cotton shirt created through the browser form.");
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page.getByLabel("Selling price (₹)", { exact: true }).fill("700");
   await page.getByLabel("MRP (₹)", { exact: true }).fill("600");
   await page.getByLabel("Stock quantity", { exact: true }).fill("7");
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await page
+    .getByLabel("Ask admin to confirm the category", { exact: true })
+    .check();
+  await page.getByRole("radio", { name: "Box", exact: true }).check();
+  await page.getByLabel("Packed weight (g)", { exact: true }).fill("500");
+  for (const [field, value] of [
+    ["Length", "20"],
+    ["Width", "15"],
+    ["Height", "5"],
+  ])
+    await page.getByLabel(`${field} (cm)`, { exact: true }).fill(value);
   const chooserPromise = page.waitForEvent("filechooser");
   await page.getByText("Add general photos", { exact: true }).click();
   const chooser = await chooserPromise;
@@ -142,21 +153,13 @@ test("Product creation validates prices, prepares browser photos and submits a r
   await expect(
     page.getByRole("img", { name: "General product photos 1", exact: true }),
   ).toBeVisible();
-  await page
-    .getByRole("button", { name: "Submit for review", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Save Product", exact: true }).click();
   await expect(
     page.getByRole("alert").filter({ hasText: "Selling price" }),
   ).toBeVisible();
-  await page
-    .getByRole("button", { name: "2. Stock & sizes", exact: true })
-    .click();
   await page.getByLabel("Selling price (₹)", { exact: true }).fill("500");
-  await page.getByRole("button", { name: "3. Photos", exact: true }).click();
-  await page
-    .getByRole("button", { name: "Submit for review", exact: true })
-    .click();
-  await expect(page).toHaveURL(/\/seller\/products$/);
+  await page.getByRole("button", { name: "Save Product", exact: true }).click();
+  await expect(page).toHaveURL(/\/seller\/products(?:\?saved=created)?$/);
   const response = await (await api(page, "/seller/products?page=1")).json();
   const created = response.products.find(
     (product: { name: string }) => product.name === "Browser Created Shirt",
@@ -193,7 +196,7 @@ test("Owned order viewed marker, stock issue block and explicit handover confirm
     .getByRole("button", { name: "Report to admin", exact: true })
     .click();
   await expect(
-    page.getByRole("button", { name: "Mark Dispatched", exact: true }),
+    page.getByRole("button", { name: "Accept Order", exact: true }),
   ).toBeDisabled();
   await expect(page.getByText(/Admin has been alerted/)).toBeVisible();
   // Independent order without an open issue remains dispatchable.
@@ -203,11 +206,9 @@ test("Owned order viewed marker, stock issue block and explicit handover confirm
   await page.context().clearCookies();
   await workspaceLogin(page);
   await page.goto(`/seller/orders/${data.orderId}`);
-  await page
-    .getByRole("button", { name: "Mark Dispatched", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Accept Order", exact: true }).click();
   const dialog = page.getByRole("dialog", {
-    name: "Confirm handover to admin",
+    name: "Accept Order",
   });
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
   expect(
@@ -215,12 +216,32 @@ test("Owned order viewed marker, stock issue block and explicit handover confirm
       (order: { id: string }) => order.id === data.orderId,
     ).status,
   ).toBe("placed");
+  await page.getByRole("button", { name: "Accept Order", exact: true }).click();
+  await confirm(page, "Accept Order");
+  await page.getByRole("button", { name: "Mark Packed", exact: true }).click();
+  await confirm(page, "Mark Packed");
   await page
-    .getByRole("button", { name: "Mark Dispatched", exact: true })
+    .getByRole("button", { name: "Ready for Pickup", exact: true })
     .click();
-  await confirm(page, "Confirm handover to admin");
+  await confirm(page, "Ready for Pickup");
+  await page
+    .getByRole("button", { name: "Mark as Dispatched", exact: true })
+    .click();
+  await page
+    .getByRole("dialog", { name: "Confirm courier handover" })
+    .getByRole("button", { name: "Cancel", exact: true })
+    .click();
+  expect(
+    (await (await api(page, "/seller/orders?page=1")).json()).orders.find(
+      (order: { id: string }) => order.id === data.orderId,
+    ).status,
+  ).toBe("ready_for_dispatch");
+  await page
+    .getByRole("button", { name: "Mark as Dispatched", exact: true })
+    .click();
+  await confirm(page, "Confirm courier handover");
   await expect(
-    page.getByRole("button", { name: "Mark Dispatched", exact: true }),
+    page.getByRole("button", { name: "Mark as Dispatched", exact: true }),
   ).toHaveCount(0);
   const persisted = (
     await (await api(page, "/seller/orders?page=1")).json()

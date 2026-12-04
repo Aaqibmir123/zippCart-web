@@ -29,16 +29,18 @@ export function ProductsScreen() {
   const query = useInfiniteQuery({
     queryKey: ["admin-products", user?.id, status, search, storeId],
     initialPageParam: 1,
-    queryFn: ({ pageParam }) =>
-      productReviewApi.list(status, search, storeId, pageParam),
+    queryFn: ({ pageParam, signal }) =>
+      productReviewApi.list(status, search, storeId, pageParam, signal),
     getNextPageParam: (last) => last.nextPage ?? undefined,
     retry: false,
+    staleTime: 30000,
   });
   const stores = useInfiniteQuery({
     queryKey: ["admin-product-store-filter", user?.id],
     enabled: showStores,
     initialPageParam: undefined as string | undefined,
-    queryFn: ({ pageParam }) => adminStoreApi.list("all", pageParam),
+    queryFn: ({ pageParam, signal }) =>
+      adminStoreApi.list("all", pageParam, signal),
     getNextPageParam: (last) => last.nextCursor ?? undefined,
   });
   const products = query.data?.pages.flatMap((page) => page.products) ?? [];
@@ -151,6 +153,11 @@ export function ProductsScreen() {
                   {product.approvedVersion ? "Product update" : "New product"} ·{" "}
                   {product.moderationStatus ?? "legacy"}
                 </Badge>
+                {product.shippingReady === false && (
+                  <p className="mt-2 text-sm text-amber-800">
+                    Packaging measurements needed — open this product to update.
+                  </p>
+                )}
               </div>
             </div>
             <p className="mt-3 text-xs text-slate-500">

@@ -23,7 +23,6 @@ test("Color/size stock and sequential browser photos preserve earlier successful
   await page
     .getByLabel("Description", { exact: true })
     .fill("Cotton blue variant shirt for isolated testing");
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page.getByLabel("Selling price (₹)", { exact: true }).fill("500");
   await page.getByLabel("MRP (₹)", { exact: true }).fill("600");
   await page.getByLabel("Size options", { exact: true }).selectOption("adult");
@@ -33,7 +32,17 @@ test("Color/size stock and sequential browser photos preserve earlier successful
   await page.getByLabel("Color 1 name", { exact: true }).fill("Blue");
   await page.getByLabel("Stock Blue M", { exact: true }).fill("2");
   await page.getByLabel("Stock Blue L", { exact: true }).fill("3");
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await page
+    .getByLabel("Ask admin to confirm the category", { exact: true })
+    .check();
+  await page.getByRole("radio", { name: "Box", exact: true }).check();
+  await page.getByLabel("Packed weight (g)", { exact: true }).fill("500");
+  for (const [field, value] of [
+    ["Length", "20"],
+    ["Width", "15"],
+    ["Height", "5"],
+  ])
+    await page.getByLabel(`${field} (cm)`, { exact: true }).fill(value);
   const chooserPromise = page.waitForEvent("filechooser");
   await page.getByText("Add Blue photos", { exact: true }).click();
   await (
@@ -58,10 +67,10 @@ test("Color/size stock and sequential browser photos preserve earlier successful
   await expect(
     page.getByRole("img", { name: "Blue photos 1", exact: true }),
   ).toHaveJSProperty("naturalWidth", 32);
-  await page
-    .getByRole("button", { name: "Submit for review", exact: true })
-    .click();
-  await expect(page).toHaveURL(/\/seller\/products$/);
+  await page.getByRole("button", { name: "Save Product", exact: true }).click();
+  await expect(page).toHaveURL(
+    /\/seller\/products(?:\?saved=(?:created|updated))?$/,
+  );
   const products = (await (await api(page, "/seller/products?page=1")).json())
     .products;
   const created = products.find(
@@ -110,7 +119,9 @@ test("Stale inventory cannot overwrite newer stock; refresh recovers the editor"
   ).toHaveValue("22");
   await page.getByLabel("Stock quantity 1", { exact: true }).fill("24");
   await page.getByRole("button", { name: "Update stock", exact: true }).click();
-  await expect(page).toHaveURL(/\/seller\/products$/);
+  await expect(page).toHaveURL(
+    /\/seller\/products(?:\?saved=(?:created|updated))?$/,
+  );
   await noOverflow(page);
 });
 

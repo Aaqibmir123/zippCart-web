@@ -12,6 +12,7 @@ export function useSellerProducts(ownerId?: string, archived = false) {
   return useInfiniteQuery({
     queryKey: [...productKey(ownerId), archived],
     enabled: !!ownerId,
+    staleTime: 30000,
     initialPageParam: 1,
     queryFn: ({ pageParam }) => productApi.list(pageParam, archived),
     getNextPageParam: (lastPage) => lastPage.nextPage ?? undefined,

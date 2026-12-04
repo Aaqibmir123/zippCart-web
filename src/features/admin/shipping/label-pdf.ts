@@ -1,4 +1,5 @@
 import type { ShippingLabel } from "./shipping-api";
+import { labelPaymentText, manifestNotice } from "./label-html";
 const urls = new Set<string>();
 export function clearLabelFiles() {
   urls.forEach((url) => URL.revokeObjectURL(url));
@@ -84,11 +85,7 @@ export async function createShareableLabelPdf(
     text(label.customer.address);
     text(`Phone: ${label.customer.phone}`);
     y += 30;
-    text(
-      label.payment === "COD"
-        ? `COD — Collect ₹${label.collectAmount.toFixed(2)}`
-        : "Prepaid",
-    );
+    text(labelPaymentText(label));
     text(`${label.packages} package(s) · ${label.itemCount} item(s)`);
     y += 30;
     for (const item of label.items ?? []) {
@@ -98,9 +95,14 @@ export async function createShareableLabelPdf(
       y += 12;
     }
     y += 30;
-    text(
-      "Fulfilled by ZippCart. Keep this label securely attached to the shipment.",
-    );
+    if (label.manifestOnly) {
+      text(manifestNotice);
+      for (const [index, parcel] of (label.parcels ?? []).entries()) {
+        text(`Parcel ${index + 1}: ${parcel.id}`);
+        text(`Seller ${parcel.storeId} - ${parcel.courier}`);
+        text(`Original COD allocation INR ${(parcel.codCollectPaise / 100).toFixed(2)}`);
+      }
+    } else text("Fulfilled by ZippCart. Keep this label securely attached to the shipment.");
     savePage();
     const uri = URL.createObjectURL(pdf.output("blob"));
     urls.add(uri);

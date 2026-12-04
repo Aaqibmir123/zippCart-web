@@ -1,6 +1,22 @@
 import { AddressInput } from "./order";
+export type ReturnEligibility = {
+  version: string;
+  windowHours: number;
+  legacy: boolean;
+  items: {
+    index: number;
+    parcelId: string | null;
+    deadline: string | null;
+    deliveredAt: string | null;
+    availableQuantity: number;
+    eligible: boolean;
+  }[];
+};
 
 export type ReturnStatus =
+  | "reverse_booked"
+  | "in_transit"
+  | "delivered_to_seller"
   | "under_review"
   | "information_needed"
   | "pickup_pending"
@@ -54,15 +70,55 @@ export type ReturnItem = {
 export type ReturnEvent = {
   id: string;
   action: string;
-  actor: "customer" | "admin";
+  actor: "customer" | "admin" | "seller";
   at: string;
   note: string;
   photoIds: string[];
   status: ReturnStatus;
   address?: AddressInput;
   schedule?: Pickup;
+  internalNote?: string;
+  actorId?: string;
+  reverseBooking?: ReverseShipment["booking"];
+};
+export type ReverseShipment = {
+  bookingOverdue?: boolean;
+  booking?: {
+    awb: string;
+    courier: string;
+    bookedAt: string;
+    recordedBy?: string;
+    recordedAt?: string;
+  };
+  pickedUpAt?: string;
+  inTransitAt?: string;
+  deliveredAt?: string;
+  deliveredQuantity?: number;
+  expenses?: {
+    kind: "reverse_shipping" | "failed_pickup" | "replacement_shipping";
+    amountPaise: number;
+    reference: string;
+    at: string;
+    actorId: string;
+  }[];
 };
 export type ReturnCase = {
+  sellerFaultVerified?: boolean;
+  shippingCoverage?: "reserved" | "covered" | "released" | "seller_fault";
+  inspection?: {
+    outcome: "accepted" | "issue";
+    receivedQuantity: number;
+    note: string;
+    at: string;
+    items: { index: number; quantity: number }[];
+  };
+  refundRecovery?: {
+    state: "pending" | "processing" | "failed" | "processed";
+    attempt: number;
+    updatedAt: string;
+  };
+  reverseVersion?: number;
+  reverse?: ReverseShipment;
   id: string;
   orderId: string;
   requestId: string;
@@ -104,8 +160,14 @@ export type ReturnSummary = Pick<
   | "createdAt"
   | "amount"
 > & {
+  bookingOverdue?: boolean;
+  reason?: ReturnReason;
+  quantity?: number;
+  seller?: string;
+  storeId?: string;
   customer: string;
   itemName?: string;
+  itemNames?: string[];
   lastMessage?: string;
   unread?: boolean;
   updatedAt?: string;
@@ -140,8 +202,34 @@ export type CustomerAction = Versioned &
       }
     | { action: "switch_refund"; refundMethod: "original" }
   );
+export type ReverseAdminAction =
+  | {
+      action: "book_reverse";
+      manuallyBooked: true;
+      awb: string;
+      courier: string;
+      bookedAt: string;
+      internalNote?: string;
+    }
+  | { action: "in_transit"; occurredAt: string; internalNote?: string }
+  | {
+      action: "delivered_to_seller";
+      occurredAt: string;
+      quantity: number;
+      internalNote?: string;
+    }
+  | {
+      action: "reverse_expense";
+      kind: "reverse_shipping" | "failed_pickup" | "replacement_shipping";
+      amountPaise: number;
+      reference: string;
+      internalNote?: string;
+    };
 export type AdminAction = Versioned &
   (
+    | ReverseAdminAction
+    | { action: "verify_seller_fault" }
+    | { action: "release_cover"; expensesResolved: true }
     | { action: "message"; photoIds: string[] }
     | { action: "ask_information"; dueAt: string }
     | {
@@ -175,6 +263,9 @@ export type AdminAction = Versioned &
       }
   );
 export const statusLabels: Record<ReturnStatus, string> = {
+  reverse_booked: "Reverse booked",
+  in_transit: "In transit to seller",
+  delivered_to_seller: "Delivered to seller",
   under_review: "Under review",
   information_needed: "More information needed",
   pickup_pending: "Pickup pending",

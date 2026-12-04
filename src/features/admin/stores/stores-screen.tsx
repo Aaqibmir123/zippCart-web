@@ -23,12 +23,15 @@ export function StoresScreen() {
   ) as RequestFilter;
   const counts = useQuery({
     queryKey: ["admin-store-counts", user?.id],
-    queryFn: adminStoreApi.counts,
+    queryFn: ({ signal }) => adminStoreApi.counts(signal),
+    staleTime: 30000,
   });
   const query = useInfiniteQuery({
     queryKey: ["admin-stores", user?.id, status],
     initialPageParam: undefined as string | undefined,
-    queryFn: ({ pageParam }) => adminStoreApi.list(status, pageParam),
+    queryFn: ({ pageParam, signal }) =>
+      adminStoreApi.list(status, pageParam, signal),
+    staleTime: 30000,
     getNextPageParam: (last) => last.nextCursor ?? undefined,
   });
   const stores = query.data?.pages.flatMap((page) => page.stores) ?? [];

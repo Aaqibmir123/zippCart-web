@@ -1,5 +1,12 @@
 import type { ShippingLabel } from "./shipping-api";
 
+export const manifestNotice = "Order packing manifest only. Use separate courier labels from manual booking. Never collect the order total on every parcel; verify each original parcel allocation before booking.";
+export function labelPaymentText(label: ShippingLabel) {
+  if (label.payment !== "COD") return "Prepaid";
+  return label.manifestOnly ? `Original order COD total INR ${label.collectAmount.toFixed(2)} (reference only)`
+    : `Collect INR ${label.collectAmount.toFixed(2)}`;
+}
+
 export const escapeLabelText = (value: unknown) =>
   String(value ?? "").replace(
     /[&<>"']/g,
@@ -16,10 +23,8 @@ export function labelHtml(label: ShippingLabel, qrBase64: string) {
   const date = new Date(label.orderDate).toLocaleDateString("en-IN", {
     timeZone: "Asia/Kolkata",
   });
-  const amount =
-    label.payment === "COD"
-      ? `Collect INR ${label.collectAmount.toFixed(2)}`
-      : "Prepaid";
+  const amount = labelPaymentText(label);
+  const parcels = (label.parcels ?? []).map((parcel, index) => `<p>Parcel ${index + 1}: ${e(parcel.id)}<br/>Seller ${e(parcel.storeId)}; ${e(parcel.courier)}; original COD allocation INR ${e((parcel.codCollectPaise / 100).toFixed(2))}</p>`).join("");
   const items = (label.items ?? [])
     .map(
       (item) =>
@@ -42,12 +47,13 @@ export function labelHtml(label: ShippingLabel, qrBase64: string) {
     .items .qty { text-align: right; width: 40px; } small { display: block; color: #606675; margin-top: 4px; }
     tr,.payment,.recipient { break-inside: avoid; } thead { display: table-header-group; } .footer { margin-top: 18px; font-size: 10px; color: #606675; }
   </style></head><body><main class="label">
-    <table class="header"><tr><td><h1 class="brand">ZippCart</h1><div class="tag">Shop smart. Delivered with care.</div><div class="caption">SHIPPING LABEL</div><div class="reference">${e(label.reference)}</div><small>Order ${e(label.orderId)}<br/>${e(date)}</small></td>
+    <table class="header"><tr><td><h1 class="brand">ZippCart</h1><div class="tag">Shop smart. Delivered with care.</div><div class="caption">${label.manifestOnly ? "ORDER PACKING MANIFEST" : "SHIPPING LABEL"}</div><div class="reference">${e(label.reference)}</div><small>Order ${e(label.orderId)}<br/>${e(date)}</small></td>
     <td class="qr-cell"><img class="qr" alt="Shipping QR code" src="data:image/png;base64,${qrBase64}"/><small>Scan shipment reference</small></td></tr></table>
     <section class="recipient"><div class="caption">DELIVER TO</div><h2>${e(label.customer.name)}</h2><div class="address">${e(label.customer.address)}</div><p>Phone: ${e(label.customer.phone)}</p></section>
     <div class="payment">${e(label.payment)} &nbsp; | &nbsp; ${e(amount)}</div>
     <p>${e(label.packages)} package(s) &nbsp; • &nbsp; ${e(label.itemCount)} item(s)</p>
     ${items ? `<table class="items"><thead><tr><th>Package contents</th><th class="qty">Qty</th></tr></thead><tbody>${items}</tbody></table>` : ""}
-    <div class="footer">Fulfilled by ZippCart. Keep this label securely attached to the shipment.</div>
+    ${label.manifestOnly ? `<section><strong>${e(manifestNotice)}</strong>${parcels}</section>` : ""}
+    <div class="footer">${label.manifestOnly ? "Order manifest - not a courier label." : "Fulfilled by ZippCart. Keep this label securely attached to the shipment."}</div>
   </main></body></html>`;
 }

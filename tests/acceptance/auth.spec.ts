@@ -131,6 +131,8 @@ test("Invalid saved refresh does not leave a successful password login loading",
   page,
 }) => {
   await page.goto("/login");
+  // Let initial restoration finish before replacing its session marker.
+  await expect(page.getByLabel("Mobile Number", { exact: true })).toBeVisible();
   await page.evaluate(() =>
     localStorage.setItem(
       "zippcart.web.zippcart.auth.sessionMayExist.v1",
@@ -214,13 +216,21 @@ test("Seller password access and customer OTP cannot grant privileged roles", as
 }) => {
   await workspaceLogin(page);
   await expect(
-    page.getByRole("heading", { name: "Isolated Fashion", exact: true }),
+    page.getByRole("heading", { name: "Store overview", exact: true }),
   ).toBeVisible();
   expect((await api(page, "/admin/stores")).status()).toBe(403);
   const denied = await page.goto("/admin");
   expect(denied?.status()).toBe(403);
   await page.goto("/seller");
+  await expect(
+    page.getByRole("heading", { name: "Store overview", exact: true }),
+  ).toBeVisible();
   await noOverflow(page);
+  const menu = page.getByRole("button", {
+    name: "Open seller menu",
+    exact: true,
+  });
+  if (await menu.isVisible()) await menu.click();
   await page.getByRole("button", { name: /Log out/i }).click();
   await expect(page).toHaveURL(/\/login/);
   await expect(page.getByRole("button", { name: /OTP/i })).toHaveCount(0);
@@ -261,7 +271,13 @@ test("Login stays focused and responsive without loading business modules", asyn
     if (response.request().resourceType() === "script")
       scripts.push(response.url());
   });
+  const photo = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === "/images/login-boutique.webp" &&
+      response.status() === 200,
+  );
   await page.goto("/login");
+  expect((await photo).headers()["content-type"]).toContain("image/webp");
   await expect(
     page.getByRole("heading", { name: "Welcome back" }),
   ).toBeVisible();
@@ -270,12 +286,10 @@ test("Login stays focused and responsive without loading business modules", asyn
   await expect(
     page.getByRole("link", { name: "Forgot password?", exact: true }),
   ).toHaveCount(0);
-  const heroHeading = page.getByRole("heading", {
-    name: "Clarity for your everyday business.",
-  });
-  if ((page.viewportSize()?.width ?? 1280) < 1024)
-    await expect(heroHeading).toBeHidden();
-  else await expect(heroHeading).toBeVisible();
+  await expect(page.getByRole("heading")).toHaveCount(1);
+  await expect(
+    page.getByText("Sign in to your ZippCart account.", { exact: true }),
+  ).toBeVisible();
   await expect(page.getByLabel("Mobile Number", { exact: true })).toBeVisible();
   await expect(page.getByLabel("Password", { exact: true })).toBeVisible();
   await page.screenshot({
@@ -316,6 +330,132 @@ test("Login stays focused and responsive without loading business modules", asyn
       2,
     ),
   );
+  await noOverflow(page);
+  if (info.project.name === "desktop-chromium") {
+    for (const viewport of [
+      { width: 1440, height: 900 },
+      { width: 1366, height: 768 },
+      { width: 1280, height: 600 },
+      { width: 1024, height: 600 },
+      { width: 768, height: 1024 },
+      { width: 390, height: 844 },
+      { width: 375, height: 667 },
+      { width: 320, height: 720 },
+      { width: 320, height: 568 },
+      { width: 667, height: 375 },
+    ]) {
+      await page.setViewportSize(viewport);
+      await noOverflow(page);
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollHeight <= innerHeight + 1,
+        ),
+        `Login must fit the ${viewport.width}x${viewport.height} viewport`,
+      ).toBe(true);
+      await expect(
+        page.getByRole("button", { name: "Login", exact: true }),
+      ).toBeInViewport();
+      await expect(
+        page.getByRole("link", { name: "Privacy Policy", exact: true }),
+      ).toBeInViewport();
+      if (viewport.width >= 900 && viewport.height > 500)
+        expect(
+          await page
+            .locator("main > div")
+            .evaluate(
+              (shell) => shell.getBoundingClientRect().width / innerWidth,
+            ),
+        ).toBeCloseTo(0.9, 2);
+      await page.screenshot({
+        path: `test-results/visuals/login-${viewport.width}x${viewport.height}.png`,
+        fullPage: true,
+      });
+    }
+  }
+});
+
+test("Login validates locally, supports keyboard visibility and prevents duplicate submissions", async ({
+  page,
+}) => {
+  await page.goto("/login?passwordChanged=1");
+  await expect(page.getByRole("status")).toHaveText(
+    "Password changed. Sign in with your new password.",
+  );
+  const phone = page.getByLabel("Mobile Number", { exact: true });
+  const password = page.getByLabel("Password", { exact: true });
+  const login = page.getByRole("button", { name: "Login", exact: true });
+  const form = page.locator("form");
+  let submissions = 0;
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/v1/auth/password/login", async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    submissions++;
+    await pending;
+    await route.continue();
+  });
+  await login.click();
+  await expect(phone).toBeFocused();
+  await phone.fill("12345");
+  await password.fill("invalid-isolated-password");
+  await login.click();
+  expect(
+    await phone.evaluate(
+      (input) => (input as HTMLInputElement).validity.patternMismatch,
+    ),
+  ).toBe(true);
+  expect(submissions).toBe(0);
+  await phone.fill(process.env.WEB_TEST_ADMIN_PHONE!);
+  await password.fill("short");
+  await login.click();
+  const nativeLengthError = await password.evaluate(
+    (input) => (input as HTMLInputElement).validity.tooShort,
+  );
+  if (!nativeLengthError)
+    await expect(form.getByRole("alert")).toHaveText(
+      "Enter a password between 8 and 128 characters.",
+    );
+  expect(submissions).toBe(0);
+  await password.fill("invalid-isolated-password");
+  await password.focus();
+  await page.keyboard.press("Tab");
+  const toggle = page.getByRole("button", {
+    name: "Show password",
+    exact: true,
+  });
+  await expect(toggle).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(password).toHaveAttribute("type", "text");
+  await expect(
+    page.getByRole("button", { name: "Hide password" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Space");
+  await expect(password).toHaveAttribute("type", "password");
+  await page.keyboard.press("Tab");
+  await expect(login).toBeFocused();
+  await page.keyboard.press("Enter");
+  try {
+    await expect(form).toHaveAttribute("aria-busy", "true");
+    await expect(phone).toBeDisabled();
+    await expect(password).toBeDisabled();
+    await expect(
+      page.getByRole("button", { name: "Signing in..." }),
+    ).toBeDisabled();
+    await expect(toggle).toBeDisabled();
+    await page.keyboard.press("Enter");
+    await expect.poll(() => submissions).toBe(1);
+  } finally {
+    release();
+  }
+  await expect(form.getByRole("alert")).toBeVisible();
+  await expect(login).toBeEnabled();
+  expect(
+    await password.evaluate(
+      (input) => (input as HTMLInputElement).value.length === 0,
+    ),
+  ).toBe(true);
   await noOverflow(page);
 });
 

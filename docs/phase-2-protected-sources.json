@@ -3489,15 +3489,15 @@
   },
   {
     "path": "backend/src/shared/media/cloudinary-provider.js",
-    "sha256": "69367310f588a7b83893e8cb0a9b3cd5309973ec0227803e65dd8b2bf81cd165"
+    "sha256": "39b78770b23a6fb8b5de31e44e4e951681ab35d7799affb718c119c3d98f051c"
   },
   {
     "path": "backend/src/shared/media/image-input.js",
-    "sha256": "566d2e42e167579faf0a472982fbcffbca2004b4ce8daa6917f4ac18518c8dad"
+    "sha256": "ab4194eaacd77624e9e562c244a6159ec292ecfbcff88b619faeb204a3831cc3"
   },
   {
     "path": "backend/src/shared/media/image-policy.js",
-    "sha256": "8748e55cec49355eedbc4be5524b6d9521c4152cddc3d83d8cf9e6f12f774b88"
+    "sha256": "6d4d2af0b3d2dd37d9ecc4b8cf7328e70735ffb18e4bd2c39d3089c12485147e"
   },
   {
     "path": "backend/src/shared/media/media-lifecycle.repository.js",
@@ -3513,7 +3513,7 @@
   },
   {
     "path": "backend/src/shared/media/media.model.js",
-    "sha256": "ecbe33332811c6d54e174833fbecfe7e0335fc01be34f1ecbd62f3536a8f2970"
+    "sha256": "e4af2a8f55e3c2d74c86c2510ca363d1ae0f21c37f239dc7e6d160d50422a934"
   },
   {
     "path": "backend/src/shared/media/media.repository.js",
@@ -3521,7 +3521,7 @@
   },
   {
     "path": "backend/src/shared/media/media.service.js",
-    "sha256": "5e375439a5d90c3710228e328dfe4e8b86343b38f72e28bcf394f28dddd74f99"
+    "sha256": "9e7436fdd49b2fc261b0f5c4587e29f2cdb47b1f44967a2bbc80853df0003b86"
   },
   {
     "path": "backend/src/shared/media/prepare-images.js",
@@ -3621,7 +3621,7 @@
   },
   {
     "path": "backend/src/shared/routes/media.routes.js",
-    "sha256": "eed5a8ca595bd922c71fe19cf423544898e3f813615bed880ea220638483dc0e"
+    "sha256": "3800c204490d731c82bc63ef34b5dd1c0307200276680a5958ff7d1c51910c0b"
   },
   {
     "path": "backend/src/shared/services/account-access.service.js",

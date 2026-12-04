@@ -77,7 +77,9 @@ export const storeApi = {
     const storeFrontPhoto = await encode(form.storePhoto);
     const aadhaarCard = await encode(form.aadhaarCard);
     const panCard = await encode(form.panCard);
-    const shopLicense = await encode(form.shopLicense);
+    const shopLicense = form.shopLicense
+      ? await encode(form.shopLicense)
+      : null;
     return apiRequest<{
       store: StoreSummary;
       belongsToCurrentAccount: boolean;

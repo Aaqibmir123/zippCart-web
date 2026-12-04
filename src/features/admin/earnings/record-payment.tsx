@@ -11,7 +11,9 @@ import { AccountDetails } from "../../../components/earnings-statement";
 import { Dialog } from "../../../components/dialog";
 import { Check, Field, Notice, QueryState } from "../../../components/ui";
 import { ConfirmButton } from "../../../components/confirm-button";
-export type PaymentTarget = { store: StoreEarning } | { orderId: string };
+export type PaymentTarget =
+  | { store: StoreEarning }
+  | { orderId: string; parcel?: { parcelId: string; feePaise: number } };
 export function RecordPayment({
   target,
   close,
@@ -30,6 +32,7 @@ export function RecordPayment({
     payout ? (target.store.availablePaise / 100).toFixed(2) : "",
   );
   const [confirmed, setConfirmed] = useState(false);
+  const [serviceCollected, setServiceCollected] = useState(false);
   const [busy, setBusy] = useState(false);
   const key = useRef(crypto.randomUUID());
   const amountPaise = Math.round(Number(amount) * 100);
@@ -75,6 +78,29 @@ export function RecordPayment({
             )}
           </>
         )}
+        {!payout && (
+          <Field
+            label="Actual collected amount (₹)"
+            inputMode="decimal"
+            value={amount}
+            onChange={(event) => {
+              setAmount(event.target.value);
+              setConfirmed(false);
+            }}
+            disabled={busy}
+          />
+        )}
+        {!payout && target.parcel && (
+          <Check
+            label={`The selected parcel's ₹${target.parcel.feePaise / 100} shipping-cover fee was actually collected.`}
+            checked={serviceCollected}
+            onChange={(value) => {
+              setServiceCollected(value);
+              setConfirmed(false);
+            }}
+            disabled={busy}
+          />
+        )}
         <Field
           label="Transaction reference"
           value={reference}
@@ -86,7 +112,7 @@ export function RecordPayment({
           label={
             payout
               ? "I transferred this amount to the saved account."
-              : "The full customer payment has been collected."
+              : "I reconciled this actual collection amount with the customer payment and collection statement."
           }
           checked={confirmed}
           onChange={setConfirmed}
@@ -103,12 +129,15 @@ export function RecordPayment({
           message={
             payout
               ? `${target.store.name} · ${reference.trim()}. Record the completed transfer.`
-              : "Mark the full customer payment as collected."
+              : target.parcel
+                ? "Record this parcel's actual collection. The order remains unpaid until the full amount is reconciled."
+                : "Mark the full customer payment as collected."
           }
           disabled={
             busy ||
             !confirmed ||
             reference.trim().length < 6 ||
+            !validAmount ||
             (payout &&
               (!validAmount ||
                 !account.data?.account ||
@@ -127,7 +156,19 @@ export function RecordPayment({
                   transferConfirmed: true,
                 });
               else if ("orderId" in target)
-                await earningsApi.collect(target.orderId, reference.trim());
+                await earningsApi.collect(
+                  target.orderId,
+                  reference.trim(),
+                  amountPaise,
+                  target.parcel
+                    ? {
+                        parcelId: target.parcel.parcelId,
+                        serviceCollectedPaise: serviceCollected
+                          ? target.parcel.feePaise
+                          : 0,
+                      }
+                    : undefined,
+                );
               await Promise.all(
                 [
                   "earnings",

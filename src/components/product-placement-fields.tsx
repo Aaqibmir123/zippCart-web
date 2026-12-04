@@ -9,23 +9,32 @@ export function PlacementFields({
   status,
   onChange,
   disabled,
+  compact = false,
 }: {
   category: string;
   value: string;
   status: CategoryPlacement;
   onChange: (id: string, status: CategoryPlacement) => void;
   disabled?: boolean;
+  compact?: boolean;
 }) {
   return (
     <div className="space-y-4">
-      <fieldset disabled={disabled} className="space-y-3">
+      <fieldset
+        disabled={disabled}
+        className={compact ? "grid gap-2 sm:grid-cols-2" : "space-y-3"}
+      >
         <legend className="mb-3 font-semibold">
           Where should customers find this product?
         </legend>
         {(["confirmed", "needs-classification"] as const).map((item) => (
           <label
             key={item}
-            className="flex items-center gap-3 rounded-xl bg-purple-50 p-3"
+            className={
+              compact
+                ? `flex min-h-12 items-center gap-2 rounded-xl border px-3 py-2.5 text-sm ${status === item ? "border-purple-200 bg-purple-50/50 text-purple-900" : "border-slate-200 bg-white text-slate-600"}`
+                : "flex items-center gap-3 rounded-xl bg-purple-50 p-3"
+            }
           >
             <input
               type="radio"
@@ -40,14 +49,14 @@ export function PlacementFields({
           </label>
         ))}
       </fieldset>
-      {category === "Other" && (
+      {category === "Other" && !compact && (
         <Notice>
           Selling clothing or shoes? Choose Fashion in Category above. Other has
           its own product types, such as books. Typing a custom category name
           does not change the subcategory list.
         </Notice>
       )}
-      {category === "Fashion" && status === "confirmed" && (
+      {category === "Fashion" && status === "confirmed" && !compact && (
         <p className="text-sm text-slate-600">
           Choose who the product is for, then its type. For example: Men → Shoes
           or Women → Clothing → Jackets. Use the product information you can
@@ -61,6 +70,11 @@ export function PlacementFields({
           onChange={(id) => onChange(id, "confirmed")}
           disabled={disabled}
         />
+      ) : compact ? (
+        <p className="text-xs leading-5 text-slate-500">
+          Admin will confirm placement. Approved products remain available in
+          Shop All.
+        </p>
       ) : (
         <Notice>
           You can submit this product for review without choosing a subcategory.

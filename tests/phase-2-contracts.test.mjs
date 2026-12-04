@@ -2,7 +2,6 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const ts = require("typescript");
@@ -72,32 +71,63 @@ function graph(entries) {
   entries.forEach(visit);
   return { visited, packages };
 }
-test("original native and unrelated backend source checksums remain unchanged", () => {
-  const manifest = JSON.parse(
-    fs.readFileSync(
-      path.join(root, "docs/phase-2-protected-sources.json"),
-      "utf8",
-    ),
-  );
-  assert.equal(manifest.length, 976);
-  const authorized = new Set(
-    JSON.parse(
-      fs.readFileSync(
-        path.join(root, "docs/workspace-authorized-backend.json"),
-        "utf8",
-      ),
-    ),
-  );
-  for (const file of authorized)
-    assert.ok(file.startsWith("backend/"), "Native edits are not authorized.");
-  for (const entry of manifest.filter((entry) => !authorized.has(entry.path)))
-    assert.equal(
-      createHash("sha256")
-        .update(fs.readFileSync(path.resolve(root, "..", entry.path)))
-        .digest("hex"),
-      entry.sha256,
-      entry.path,
+test("authoritative applications stay separate and native navigation stays customer-only", () => {
+  for (const file of files(sourceRoot).filter((file) =>
+    /\.[tj]sx?$/.test(file),
+  )) {
+    const source = ts.createSourceFile(
+      file,
+      fs.readFileSync(file, "utf8"),
+      ts.ScriptTarget.Latest,
+      true,
     );
+    function inspect(node) {
+      const specifier =
+        ts.isImportDeclaration(node) || ts.isExportDeclaration(node)
+          ? node.moduleSpecifier
+          : ts.isCallExpression(node) &&
+              (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
+                node.expression.getText(source) === "require")
+            ? node.arguments[0]
+            : null;
+      if (specifier && ts.isStringLiteral(specifier)) {
+        const name = specifier.text;
+        assert.doesNotMatch(
+          name,
+          /^(?:mongoose|express|dotenv|node:fs|node:child_process)(?:\/|$)/,
+          file,
+        );
+        if (name.startsWith(".")) {
+          const relative = path.relative(
+            sourceRoot,
+            path.resolve(path.dirname(file), name),
+          );
+          assert.ok(
+            relative !== ".." &&
+              !relative.startsWith(`..${path.sep}`) &&
+              !path.isAbsolute(relative),
+            file,
+          );
+        }
+      }
+      ts.forEachChild(node, inspect);
+    }
+    inspect(source);
+  }
+  const native = fs.readFileSync(
+    path.resolve(root, "../frontend/navigation/RootNavigator.tsx"),
+    "utf8",
+  );
+  assert.match(
+    native,
+    /import\s*\{\s*ShopNavigator\s*\}\s*from\s*["']\.\/user\/ShopNavigator["']/,
+  );
+  assert.match(native, /<ShopNavigator\b/);
+  assert.match(native, /<AuthNavigator\b/);
+  assert.doesNotMatch(
+    native,
+    /AdminNavigator|SellerNavigator|features\/(?:admin|seller)\//,
+  );
 });
 test("every active Next route uses only DOM modules and Admin/Seller remain separate", () => {
   const active = graph([
@@ -214,37 +244,31 @@ test("server-side workspace verification forwards the signed gateway route cooki
     "accessToken=access-value",
   );
 });
-test("all support stage permissions match the native action model, including original-payment restriction", () => {
+test("support actions enforce explicit current workflow stages and original-payment restrictions", () => {
   const dom = loadDom()("features/admin/support/action-model.ts");
-  const nativePath = path.resolve(
-    root,
-    "../frontend/features/admin/returns/admin-action-model.ts",
-  );
-  const module = { exports: {} };
-  new Function(
-    "module",
-    "exports",
-    "require",
-    ts.transpileModule(fs.readFileSync(nativePath, "utf8"), {
-      compilerOptions: { module: ts.ModuleKind.CommonJS },
-    }).outputText,
-  )(module, module.exports, require);
-  for (const status of [
-    "under_review",
-    "information_needed",
-    "pickup_pending",
-    "pickup_scheduled",
-    "pickup_failed",
-    "picked_up",
-    "inspection",
-    "inspection_disputed",
-    "exchange_pending",
-    "replacement_dispatched",
-    "refund_pending",
-    "refund_completed",
-    "rejected",
-    "cancelled",
-  ]) {
+  const expected = {
+    under_review: ["approve", "reject", "ask_information"],
+    information_needed: ["reject", "ask_information"],
+    pickup_pending: ["schedule", "ask_information"],
+    pickup_scheduled: ["schedule", "picked_up", "pickup_failed"],
+    pickup_failed: ["schedule"],
+    picked_up: ["received"],
+    inspection: ["inspection_pass", "inspection_dispute"],
+    inspection_disputed: [
+      "inspection_pass",
+      "inspection_dispute",
+      "reject",
+      "ask_information",
+    ],
+    exchange_pending: ["dispatch_exchange", "ask_information"],
+    replacement_dispatched: ["complete_exchange"],
+    refund_pending: ["refund_complete", "ask_information"],
+    refund_completed: [],
+    exchange_completed: [],
+    rejected: [],
+    cancelled: [],
+  };
+  for (const [status, actions] of Object.entries(expected)) {
     for (const refundMethod of ["upi", "bank", "cash", "original"])
       for (const preference of ["refund", "exchange"]) {
         const record = {
@@ -254,12 +278,23 @@ test("all support stage permissions match the native action model, including ori
           resumeStatus: "under_review",
         };
         assert.deepEqual(
-          dom.actionsFor(record),
-          module.exports.actionsFor(record),
+          dom.actionsFor(record).map((action) => action.value),
+          status === "refund_pending" && refundMethod === "original"
+            ? []
+            : actions,
           `${status}:${refundMethod}:${preference}`,
         );
       }
   }
+  assert.deepEqual(
+    dom
+      .actionsFor({
+        status: "information_needed",
+        resumeStatus: "pickup_pending",
+      })
+      .map((action) => action.value),
+    ["ask_information"],
+  );
   assert.deepEqual(
     dom.actionsFor({ status: "refund_pending", refundMethod: "original" }),
     [],

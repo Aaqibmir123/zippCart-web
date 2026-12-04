@@ -13,6 +13,8 @@ export function ReviewList({
   statuses,
   fetchPage,
   actions,
+  staleTime = 0,
+  cancelOnUnmount = false,
 }: {
   title: string;
   scope: string;
@@ -22,8 +24,11 @@ export function ReviewList({
     status: string,
     rating: string,
     product: string,
+    signal?: AbortSignal,
   ) => Promise<ReviewPage>;
   actions: (review: Review) => ReactNode;
+  staleTime?: number;
+  cancelOnUnmount?: boolean;
 }) {
   const { user } = useAuth();
   const url = useUrlState();
@@ -43,8 +48,16 @@ export function ReviewList({
       productId,
     ],
     initialPageParam: 1,
-    queryFn: ({ pageParam }) => fetchPage(pageParam, status, rating, productId),
+    queryFn: (context) =>
+      fetchPage(
+        context.pageParam,
+        status,
+        rating,
+        productId,
+        cancelOnUnmount ? context.signal : undefined,
+      ),
     getNextPageParam: (last) => last.nextPage ?? undefined,
+    staleTime,
   });
   const reviews = query.data?.pages.flatMap((page) => page.reviews) ?? [];
   return (

@@ -76,6 +76,14 @@ function draft(categoryId, categoryPlacement) {
     quantities: {},
     active: true,
     creationKey: "test-key",
+    shipping: {
+      weightGrams: "500",
+      lengthCm: "20",
+      widthCm: "15",
+      heightCm: "5",
+      codAvailable: true,
+      packagingType: "polythene_bag", packagingDescription: "", measurementSource: "actual",
+    },
   };
 }
 

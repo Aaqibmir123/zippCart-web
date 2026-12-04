@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useUrlState } from "../../../lib/hooks/use-url-state";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { storeApi, storeQueryKey, StoreDetails } from "./store-api";
@@ -43,6 +43,8 @@ export function formFromStore(
     address: store.fullAddress,
     locality: store.locality,
     pincode: store.pincode,
+    gstStatus: store.gstStatus ?? "",
+    gstin: store.gstin ?? "",
     storePhoto: saved("storeFrontPhoto", "storePhoto"),
     aadhaarCard: saved("aadhaarCard", "aadhaarCard"),
     panCard: saved("panCard", "panCard"),
@@ -95,11 +97,13 @@ export function useStoreRegistration(
   const step = Math.max(0, Math.min(3, Number(url.get("step", "0")) || 0));
   const setStep = (value: number) => url.set({ step: value });
   const [errors, setErrors] = useState<FormErrors>({});
+  const [validationAttempt, setValidationAttempt] = useState(0);
   const [phoneProof, setPhoneProof] = useState<{
     phone: string;
     ownerPhoneProof: string;
   } | null>(null);
   const [registeredPhone, setRegisteredPhone] = useState("");
+  const submissionLock = useRef(false);
   const phoneVerified =
     !!existing ||
     form.mobile === user?.phone ||
@@ -121,6 +125,7 @@ export function useStoreRegistration(
         setPhoneProof(null);
         setStep(0);
         setErrors({ mobile: error.message });
+        setValidationAttempt((current) => current + 1);
       }
     },
     onSuccess: async (result) => {
@@ -156,6 +161,7 @@ export function useStoreRegistration(
     setErrors((current) => {
       const remaining = { ...current };
       delete remaining[key];
+      if (key === "gstStatus") delete remaining.gstin;
       if (key === "payoutMethod") {
         delete remaining.upi;
         delete remaining.accountHolder;
@@ -167,7 +173,7 @@ export function useStoreRegistration(
   }
 
   async function next() {
-    if (mutation.isPending) return false;
+    if (mutation.isPending || submissionLock.current) return false;
     // Revalidate every step before completing, including conditional payout fields.
     const toCheck = step === 3 ? [0, 1, 2, 3] : [step];
     for (const candidate of toCheck) {
@@ -175,6 +181,7 @@ export function useStoreRegistration(
       if (Object.keys(found).length) {
         setStep(candidate);
         setErrors(found);
+        setValidationAttempt((current) => current + 1);
         return false;
       }
     }
@@ -183,15 +190,19 @@ export function useStoreRegistration(
       setErrors({
         mobile: "Verify this seller number with OTP before continuing.",
       });
+      setValidationAttempt((current) => current + 1);
       return false;
     }
     setErrors({});
     if (step < 3) setStep(step + 1);
     else {
+      submissionLock.current = true;
       try {
         await mutation.mutateAsync();
       } catch {
         return false;
+      } finally {
+        submissionLock.current = false;
       }
     }
     return true;
@@ -212,6 +223,7 @@ export function useStoreRegistration(
     registeredPhone,
     step,
     errors,
+    validationAttempt,
     busy: mutation.isPending,
     submissionError:
       mutation.error instanceof Error

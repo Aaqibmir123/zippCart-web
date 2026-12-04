@@ -2,6 +2,7 @@ import { test, expect } from "./test";
 import {
   reset,
   workspaceLogin,
+  adminLogin,
   control,
   api,
   noOverflow,
@@ -11,9 +12,10 @@ let data: Fixture;
 test.beforeEach(async ({ request }) => {
   data = await reset(request);
 });
-test("New store registration validates steps, four browser documents, payout and consent", async ({
+test("New store registration validates GST choices, optional licence, documents, payout and consent", async ({
   page,
-}) => {
+  browser,
+}, testInfo) => {
   await workspaceLogin(page, process.env.WEB_TEST_APPLICANT_PHONE);
   await expect(page).toHaveURL(/\/seller\/application$/);
   await page.getByRole("button", { name: "Continue", exact: true }).click();
@@ -24,7 +26,10 @@ test("New store registration validates steps, four browser documents, payout and
   ).toBeVisible();
   await page
     .getByLabel("Store name", { exact: true })
-    .fill("Browser Registered Shop");
+    .pressSequentially("Browser Registered Shop");
+  await expect(page.getByLabel("Store name", { exact: true })).toHaveValue(
+    "Browser Registered Shop",
+  );
   await page
     .getByLabel("Owner full name", { exact: true })
     .fill("Isolated Applicant");
@@ -39,12 +44,36 @@ test("New store registration validates steps, four browser documents, payout and
   await page.getByLabel("Area / Locality", { exact: true }).fill("Test Market");
   await page.getByLabel("Pincode", { exact: true }).fill("193222");
   await page.getByRole("button", { name: "Continue", exact: true }).click();
-  for (const label of [
-    "Store front photo",
-    "Aadhaar card",
-    "PAN card",
-    "Shop license",
-  ]) {
+  await expect(page.getByLabel("GSTIN", { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(
+    page.getByText("Choose your GST status.", { exact: true }),
+  ).toBeVisible();
+  await page
+    .getByLabel("GST status", { exact: true })
+    .selectOption("registered");
+  await page.getByLabel("GSTIN", { exact: true }).fill("BAD");
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(
+    page.getByText("Enter a valid 15-character GSTIN.", { exact: true }),
+  ).toBeVisible();
+  await page.getByLabel("GSTIN", { exact: true }).fill("27abcde1234f1z5");
+  await expect(page.getByLabel("GSTIN", { exact: true })).toHaveValue(
+    "27ABCDE1234F1Z5",
+  );
+  await page
+    .getByLabel("GST status", { exact: true })
+    .selectOption("not_registered");
+  await expect(page.getByLabel("GSTIN", { exact: true })).toHaveCount(0);
+  await page.getByLabel("GST status", { exact: true }).selectOption("pending");
+  await expect(page.getByLabel("GSTIN", { exact: true })).toHaveCount(0);
+  await noOverflow(page);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({
+    path: testInfo.outputPath("business-documents.png"),
+    fullPage: true,
+  });
+  for (const label of ["Store front photo", "Aadhaar card", "PAN card"]) {
     const chooserPromise = page.waitForEvent("filechooser");
     await page.getByText(`Add ${label}`, { exact: true }).click();
     await (
@@ -90,7 +119,26 @@ test("New store registration validates steps, four browser documents, payout and
   expect(saved.store.storeName).toBe("Browser Registered Shop");
   expect(saved.store.status).toBe("pending");
   expect(saved.store.isActive).toBe(false);
+  const details = await (await api(page, "/stores/me/details")).json();
+  expect(details.store.gstStatus).toBe("pending");
+  expect(details.store.gstin).toBeNull();
+  expect(details.store.documents).not.toContain("shopLicense");
   expect((await api(page, "/seller/session")).status()).toBe(403);
+  expect((await api(page, `/admin/stores/${saved.store.id}`)).status()).toBe(
+    403,
+  );
+  const adminContext = await browser.newContext();
+  const admin = await adminContext.newPage();
+  await adminLogin(admin);
+  await admin.goto(`/admin/stores/${saved.store.id}`);
+  await expect(
+    admin.getByText("Applied/Pending", { exact: true }),
+  ).toBeVisible();
+  await expect(admin.getByText("GSTIN", { exact: true })).toHaveCount(0);
+  await expect(
+    admin.getByRole("button", { name: "Shop / trade licence", exact: true }),
+  ).toHaveCount(0);
+  await adminContext.close();
   await noOverflow(page);
 });
 

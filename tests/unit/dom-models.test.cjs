@@ -21,6 +21,16 @@ function draft(overrides = {}) {
     quantities: {},
     active: true,
     creationKey: "isolated-creation-key",
+    shipping: {
+      weightGrams: "500",
+      lengthCm: "20",
+      widthCm: "15",
+      heightCm: "5",
+      codAvailable: true,
+      packagingType: "box",
+      packagingDescription: "",
+      measurementSource: "actual",
+    },
     ...overrides,
   };
 }
@@ -72,13 +82,26 @@ test("product validation protects decimal money, unique variants and bounded sto
   );
 });
 test("store registration revalidates conditional payout fields, documents and seller consent", () => {
-  const { createForm, validateStep } = loadDom()(
+  const { createForm, validateStep, buildRegistrationPayload } = loadDom()(
     "features/seller/store/registration-model.ts",
   );
   const form = createForm();
   assert.ok(validateStep(form, 0).mobile);
   assert.ok(validateStep(form, 1).pincode);
   assert.equal(Object.keys(validateStep(form, 2)).length, 4);
+  assert.equal(validateStep(form, 2).shopLicense, undefined);
+  for (const status of ["not_registered", "pending", "registered"]) {
+    form.gstStatus = status;
+    form.gstin = "invalid";
+    assert.equal(!!validateStep(form, 2).gstin, status === "registered");
+    assert.equal(
+      "gstin" in buildRegistrationPayload(form),
+      status === "registered",
+    );
+  }
+  form.gstin = " 27abcde1234f1z5 ";
+  assert.equal(validateStep(form, 2).gstin, undefined);
+  assert.equal(buildRegistrationPayload(form).gstin, "27ABCDE1234F1Z5");
   assert.ok(validateStep(form, 3).acceptedTerms);
   form.payoutMethod = "bank";
   form.accountNumber = "123";
@@ -88,6 +111,38 @@ test("store registration revalidates conditional payout fields, documents and se
   form.payoutMethod = "upi";
   form.upi = "invalid";
   assert.ok(validateStep(form, 3).upi);
+});
+
+test("shared store API accepts omitted licence and keeps saved documents on revision-checked edits", async () => {
+  const calls = [];
+  const load = loadDom({
+    "../../../lib/api/client": {
+      apiRequest: async (path, options) => {
+        calls.push({ path, ...options });
+        return {};
+      },
+    },
+  });
+  const { createForm } = load("features/seller/store/registration-model.ts");
+  const { storeApi } = load("features/seller/store/store-api.ts");
+  const form = {
+    ...createForm(),
+    gstStatus: "pending",
+    storePhoto: { uri: "data:image/jpeg;base64,/9j/" },
+    aadhaarCard: { uri: "data:image/jpeg;base64,/9j/" },
+    panCard: { uri: "data:image/jpeg;base64,/9j/" },
+  };
+  await storeApi.register(form);
+  assert.equal(calls[0].path, "/stores");
+  assert.equal(calls[0].body.shopLicense, null);
+  for (const field of ["storePhoto", "aadhaarCard", "panCard", "shopLicense"])
+    form[field] = { saved: true, uri: "" };
+  await storeApi.register(form, undefined, 7);
+  assert.equal(calls[1].method, "PATCH");
+  assert.equal(calls[1].body.expectedRevision, 7);
+  assert.equal(calls[1].body.shopLicense, null);
+  assert.equal(calls[1].body.panCard, null);
+  assert.equal(calls.length, 2);
 });
 test("session changes abort stale reads/uploads and a new login of the same identity gets a fresh generation", () => {
   const scope = loadDom()("lib/auth/session-scope.ts");

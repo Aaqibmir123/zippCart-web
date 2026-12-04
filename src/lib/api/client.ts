@@ -5,6 +5,7 @@ import {
   type ApiErrorKind,
 } from "./api-error";
 import { responseError } from "./response-error";
+import { readPdf } from "./pdf-response";
 import { foregroundRead } from "./foreground-request";
 import { browserApiRoot } from "./config";
 import { withBrowserLock } from "../auth/browser-lock";
@@ -30,6 +31,7 @@ type RequestOptions = {
   public?: boolean;
   skipAuthRefresh?: boolean;
   signal?: AbortSignal;
+  responseType?: "pdf";
 };
 type AuthSessionHandler = {
   hasSession: () => boolean;
@@ -192,6 +194,11 @@ async function sendRequest<T>(
     });
     checkAbort();
     if (response.status === 204) return undefined as T;
+    if (response.ok && options.responseType === "pdf") {
+      const pdf = await readPdf(response);
+      checkAbort();
+      return pdf as T;
+    }
     let parsed: unknown;
     try {
       parsed = await response.json();

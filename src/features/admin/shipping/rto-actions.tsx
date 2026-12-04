@@ -129,7 +129,7 @@ export function RtoActions({
             )}
             {action(
               "Reject request",
-              "The order remains active; the customer can still confirm delivery.",
+              "The order remains active; Admin can update delivery after rejecting recovery.",
               { action: "reject", note: note.trim() },
               note.trim().length < 3,
             )}

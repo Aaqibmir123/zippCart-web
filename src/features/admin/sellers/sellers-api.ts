@@ -23,7 +23,7 @@ export type SellerFilters = {
   page: number;
 };
 export const sellersApi = {
-  list: (filters: SellerFilters) =>
+  list: (filters: SellerFilters, signal?: AbortSignal) =>
     apiRequest<{
       sellers: SellerAccount[];
       total: number;
@@ -34,7 +34,7 @@ export const sellersApi = {
         new URLSearchParams(
           Object.entries(filters).map(([key, value]) => [key, String(value)]),
         ),
-      { method: "GET" },
+      { method: "GET", signal },
     ),
   detail: (id: string) =>
     apiRequest<{ seller: SellerAccount }>("/admin/sellers/" + id, {
