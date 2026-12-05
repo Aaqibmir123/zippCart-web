@@ -69,12 +69,14 @@ function picker(query = {}) {
   })("features/seller/products/category-picker.tsx");
   return {
     selected,
-    render: (category, value) =>
+    render: (category, value, request) =>
       elements(
         module.CategoryPicker({
           category,
           value,
-          onChange: (value) => selected.push(value),
+          request,
+          onChange: (value, request) =>
+            selected.push(request ? { value, request } : value),
         }),
       ),
   };
@@ -119,7 +121,9 @@ test("seller follows actual parent IDs through Men, Clothing and Jackets", () =>
     .render("Fashion", "")
     .filter((item) => item.props.options);
   assert.deepEqual(
-    controls[0].props.options.map((entry) => entry.value),
+    controls[0].props.options
+      .map((entry) => entry.value)
+      .filter((value) => value !== "__add_product_type__"),
     ["", id(2)],
   );
   controls[0].props.onChange(id(2));
@@ -128,7 +132,9 @@ test("seller follows actual parent IDs through Men, Clothing and Jackets", () =>
     .filter((item) => item.props.options);
   const men = controls.find((item) => item.props.label === "Men: product type");
   assert.deepEqual(
-    men.props.options.map((entry) => entry.value),
+    men.props.options
+      .map((entry) => entry.value)
+      .filter((value) => value !== "__add_product_type__"),
     ["", id(3), id(5)],
   );
   men.props.onChange(id(3));
@@ -160,7 +166,9 @@ test("Shoes and Other use real branches; clearing selection does not assign a pa
   assert.equal(form.selected.at(-1), "");
   const other = form.render("Other", "").find((item) => item.props.options);
   assert.deepEqual(
-    other.props.options.map((entry) => entry.value),
+    other.props.options
+      .map((entry) => entry.value)
+      .filter((value) => value !== "__add_product_type__"),
     ["", id(7)],
   );
 });
@@ -208,6 +216,94 @@ test("legacy products omit categoryId, assigned edits preserve it, explicit remo
     () => buildProduct(draft({ categoryId: "guessed-jackets" })),
     /valid product subcategory/,
   );
+});
+
+test("product type selectors are searchable and keep Other last, including duplicate-name recovery", () => {
+  const form = picker();
+  const controls = form
+    .render("Fashion", id(4))
+    .filter((item) => item.props.options);
+  const clothing = controls.find(
+    (item) => item.props.label === "Clothing: product type",
+  );
+  assert.equal(clothing.props.searchable, true);
+  assert.equal(clothing.props.options.at(-1).label, "Other – Add product type");
+  assert.equal(clothing.props.options.at(-1).pinned, true);
+  clothing.props.onChange("__add_product_type__");
+  assert.deepEqual(form.selected.at(-1), {
+    value: "",
+    request: { parentId: id(3), name: "" },
+  });
+  const requested = form.render("Fashion", "", {
+    parentId: id(3),
+    name: " ＪＡＣＫＥＴＳ ",
+  });
+  const input = requested.find(
+    (item) => item.props.label === "New product type",
+  );
+  assert.match(input.props.error, /already exists/);
+  requested
+    .find((item) => item.props.children?.[0] === "Use existing ")
+    .props.onClick();
+  assert.equal(form.selected.at(-1), id(4));
+});
+
+test("custom types are validated and serialized without misusing Other custom-category labels", () => {
+  const { buildProduct, initialFields } = loadDom()(
+    "features/seller/products/product-model.ts",
+  );
+  const { placementError } = loadDom()("lib/products/category-placement.ts");
+  const request = { parentId: id(3), name: "  Cargo   Pants " };
+  const built = buildProduct(
+    draft({ categoryPlacement: "confirmed", productTypeRequest: request }),
+    undefined,
+    nodes,
+  );
+  assert.deepEqual(built.productTypeRequest, {
+    parentId: id(3),
+    name: "Cargo Pants",
+  });
+  assert.equal(built.categoryId, undefined);
+  assert.equal(built.customCategory, "");
+  const restored = initialFields({
+    ...built,
+    categoryPlacement: "needs-classification",
+  });
+  assert.equal(restored.categoryPlacement, "confirmed");
+  assert.deepEqual(restored.productTypeRequest, built.productTypeRequest);
+  for (const name of [
+    "",
+    "A",
+    "123",
+    "<script>",
+    "Tee\u200bshirt",
+    "A".repeat(81),
+    " jackets ",
+  ])
+    assert.ok(
+      placementError(nodes, "Fashion", null, "confirmed", { ...request, name }),
+    );
+  assert.ok(placementError(nodes, "Beauty", null, "confirmed", request));
+  assert.throws(
+    () =>
+      buildProduct(
+        draft({ productTypeRequest: { ...request, name: " jackets " } }),
+        undefined,
+        nodes,
+      ),
+    /already exists/,
+  );
+  const other = buildProduct(
+    draft({
+      category: "Other",
+      categoryPlacement: "confirmed",
+      productTypeRequest: { parentId: id(6), name: "Stationery" },
+    }),
+    undefined,
+    nodes,
+  );
+  assert.equal(other.customCategory, "");
+  assert.equal(other.productTypeRequest.name, "Stationery");
 });
 
 test("empty, unsupported and unavailable category data never clear a saved assignment", () => {

@@ -6,6 +6,7 @@ import {
   adminLogin,
   noOverflow,
   productPhotoFixture,
+  pickProductType,
 } from "./helpers";
 
 test("Add Product submits packed measurements through the real API with an isolated photo fixture", async ({
@@ -150,7 +151,7 @@ for (const kind of ["Shoes", "Shirts"]) {
         legacyCategory: "Fashion",
       });
       const men = await category("Men", root, { customerPosition: 0 });
-      const leaf = await category(kind, men);
+      await category(kind, men);
       await workspaceLogin(page);
       await page.goto("/seller/products/new");
       const name = `Packaging workflow ${kind}`;
@@ -164,9 +165,7 @@ for (const kind of ["Shoes", "Shirts"]) {
       await page
         .getByLabel("Who is this product for?", { exact: true })
         .selectOption(men);
-      await page
-        .getByLabel("Men: product type", { exact: true })
-        .selectOption(leaf);
+      await pickProductType(page, "Men: product type", kind);
       await page
         .getByLabel("Description", { exact: true })
         .fill("Measured packed product for isolated acceptance testing.");
@@ -217,9 +216,7 @@ for (const kind of ["Shoes", "Shirts"]) {
       await page
         .getByLabel("Who is this product for?", { exact: true })
         .selectOption(men);
-      await page
-        .getByLabel("Men: product type", { exact: true })
-        .selectOption(leaf);
+      await pickProductType(page, "Men: product type", kind);
       await page
         .getByRole("radio", {
           name: manualType === "box" ? "Box" : "Bag",

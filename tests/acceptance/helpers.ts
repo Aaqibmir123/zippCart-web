@@ -2,6 +2,16 @@ import { expect, type Page, type APIRequestContext } from "@playwright/test";
 
 export type Fixture = Record<string, string>;
 
+export async function pickProductType(
+  page: Page,
+  label: string,
+  search: string,
+  option = search,
+) {
+  await page.getByRole("combobox", { name: label, exact: true }).fill(search);
+  await page.getByRole("option", { name: option, exact: true }).click();
+}
+
 // Existing binary-media boundary stays offline; product saves still exercise
 // the real application against the isolated acceptance database.
 export async function productPhotoFixture(page: Page, photo: string) {

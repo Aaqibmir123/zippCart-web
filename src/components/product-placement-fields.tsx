@@ -1,6 +1,9 @@
 "use client";
 import { Notice } from "./ui";
-import type { CategoryPlacement } from "../lib/products/category-placement";
+import type {
+  CategoryPlacement,
+  ProductTypeRequest,
+} from "../lib/products/category-placement";
 import { CategoryPicker } from "./category-picker";
 
 export function PlacementFields({
@@ -10,13 +13,19 @@ export function PlacementFields({
   onChange,
   disabled,
   compact = false,
+  request,
 }: {
   category: string;
   value: string;
   status: CategoryPlacement;
-  onChange: (id: string, status: CategoryPlacement) => void;
+  onChange: (
+    id: string,
+    status: CategoryPlacement,
+    request?: ProductTypeRequest | null,
+  ) => void;
   disabled?: boolean;
   compact?: boolean;
+  request?: ProductTypeRequest | null;
 }) {
   return (
     <div className="space-y-4">
@@ -40,7 +49,11 @@ export function PlacementFields({
               type="radio"
               checked={status === item}
               onChange={() =>
-                onChange(item === "needs-classification" ? "" : value, item)
+                onChange(
+                  item === "needs-classification" ? "" : value,
+                  item,
+                  null,
+                )
               }
             />
             {item === "confirmed"
@@ -52,8 +65,8 @@ export function PlacementFields({
       {category === "Other" && !compact && (
         <Notice>
           Selling clothing or shoes? Choose Fashion in Category above. Other has
-          its own product types, such as books. Typing a custom category name
-          does not change the subcategory list.
+          its own product types, such as books. Use Other – Add product type in
+          the appropriate branch to request a missing type for Admin approval.
         </Notice>
       )}
       {category === "Fashion" && status === "confirmed" && !compact && (
@@ -67,7 +80,8 @@ export function PlacementFields({
         <CategoryPicker
           category={category}
           value={value}
-          onChange={(id) => onChange(id, "confirmed")}
+          request={request}
+          onChange={(id, request) => onChange(id, "confirmed", request)}
           disabled={disabled}
         />
       ) : compact ? (

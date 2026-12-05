@@ -1,8 +1,11 @@
 "use client";
-import { Button, Notice, Select } from "./ui";
+import { Button, Field, Notice, Select } from "./ui";
 import {
   placementError,
   placementSummary,
+  existingProductType,
+  normalizeProductTypeName,
+  type ProductTypeRequest,
 } from "../lib/products/category-placement";
 import {
   categoryPath,
@@ -14,11 +17,13 @@ export function CategoryPicker({
   value,
   onChange,
   disabled,
+  request,
 }: {
   category: string;
   value: string;
-  onChange: (id: string) => void;
+  onChange: (id: string, request?: ProductTypeRequest | null) => void;
   disabled?: boolean;
+  request?: ProductTypeRequest | null;
 }) {
   const query = useCategoryTaxonomy(!!category);
   if (!category) return null;
@@ -42,7 +47,7 @@ export function CategoryPicker({
     (node) => node.legacyCategory === category,
   );
   const root = nodes.find((node) => node.parentId === null);
-  const path = categoryPath(nodes, value);
+  const path = categoryPath(nodes, request?.parentId ?? value);
   if (value && !path.length)
     return (
       <Notice>
@@ -56,12 +61,6 @@ export function CategoryPicker({
         Subcategories are not available for this category. Products remain
         accessible through Shop All.
       </Notice>
-    );
-  if (!nodes.some((node) => node.parentId === root.id))
-    return (
-      <Button disabled={disabled} onClick={() => onChange(root.id)}>
-        Select {root.name}
-      </Button>
     );
   const audiences = nodes
     .filter((node) => node.parentId && Number.isInteger(node.customerPosition))
@@ -84,33 +83,116 @@ export function CategoryPicker({
         ).sort(
           (a, b) => a.position - b.position || a.name.localeCompare(b.name),
         );
-        if (!children.length) return null;
+        const audiencePicker = parent.id === root.id && audiences.length > 0;
+        if (
+          !children.length &&
+          parent.id !== root.id &&
+          !Number.isInteger(parent.customerPosition)
+        )
+          return null;
+        const custom = request?.parentId === parent.id;
+        const duplicate = custom
+          ? existingProductType(nodes, request)
+          : undefined;
         return (
-          <Select
-            key={parent.id}
-            label={
-              parent.id === root.id && audiences.length
-                ? "Who is this product for?"
-                : `${parent.name}: product type`
-            }
-            value={parents[index + 1]?.id ?? ""}
-            options={[
-              {
-                value: "",
-                label:
-                  parent.id === root.id && audiences.length
-                    ? "Choose customer group"
-                    : "Choose product type",
-              },
-              ...children.map((node) => ({ value: node.id, label: node.name })),
-            ]}
-            disabled={disabled}
-            onChange={(id) => onChange(id)}
-          />
+          <div key={parent.id} className="space-y-3">
+            <Select
+              searchable={!audiencePicker}
+              label={
+                parent.id === root.id && audiences.length
+                  ? "Who is this product for?"
+                  : `${parent.name}: product type`
+              }
+              value={
+                custom
+                  ? "__add_product_type__"
+                  : (parents[index + 1]?.id ??
+                    (!children.length && value === root.id ? root.id : ""))
+              }
+              options={[
+                {
+                  value: "",
+                  label:
+                    parent.id === root.id && audiences.length
+                      ? "Choose customer group"
+                      : "Choose product type",
+                },
+                ...children.map((node) => ({
+                  value: node.id,
+                  label: node.name,
+                })),
+                ...(!children.length && parent.id === root.id
+                  ? [{ value: root.id, label: root.name }]
+                  : []),
+                ...(!audiencePicker
+                  ? [
+                      {
+                        value: "__add_product_type__",
+                        label: "Other – Add product type",
+                        pinned: true,
+                      },
+                    ]
+                  : []),
+              ]}
+              disabled={disabled}
+              onChange={(id) =>
+                id === "__add_product_type__"
+                  ? onChange("", { parentId: parent.id, name: "" })
+                  : onChange(id, null)
+              }
+            />
+            {custom && (
+              <div className="rounded-xl border border-purple-100 bg-purple-50/40 p-4">
+                <Field
+                  label="New product type"
+                  id="product-productTypeRequest"
+                  required
+                  maxLength={80}
+                  placeholder="e.g. Sweatshirt or Cargo Pants"
+                  value={request.name}
+                  disabled={disabled}
+                  onChange={(event) =>
+                    onChange("", { ...request, name: event.target.value })
+                  }
+                  onBlur={() =>
+                    onChange("", {
+                      ...request,
+                      name: normalizeProductTypeName(request.name),
+                    })
+                  }
+                  error={
+                    request.name
+                      ? (placementError(
+                          nodes,
+                          category,
+                          null,
+                          "confirmed",
+                          request,
+                        ) ?? undefined)
+                      : undefined
+                  }
+                />
+                {duplicate ? (
+                  <Button
+                    variant="secondary"
+                    disabled={disabled}
+                    onClick={() => onChange(duplicate.id, null)}
+                  >
+                    Use existing {duplicate.name}
+                  </Button>
+                ) : (
+                  <p className="mt-2 text-xs text-slate-600">
+                    Admin will review this type under {parent.name} before it
+                    becomes reusable.
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
         );
       })}
       <p className="text-sm text-slate-600">
-        {placementSummary(nodes, value || null, "confirmed")}
+        {placementSummary(nodes, value || null, "confirmed", request)}
       </p>
       {!!value && placementError(nodes, category, value, "confirmed") && (
         <Notice error>

@@ -36,7 +36,7 @@ export function ProductForm({ product }: { product?: SellerProduct }) {
     customCategory: "e.g. Books",
   };
   function field(
-    key: keyof typeof state.fields,
+    key: keyof Omit<typeof state.fields, "productTypeRequest">,
     label: string,
     maxLength = 100,
   ) {
@@ -129,6 +129,7 @@ export function ProductForm({ product }: { product?: SellerProduct }) {
                 state.setFields((previous) => ({
                   ...previous,
                   category: value,
+                  productTypeRequest: null,
                   categoryId:
                     value === previous.category ? previous.categoryId : "",
                   customCategory:
@@ -147,6 +148,7 @@ export function ProductForm({ product }: { product?: SellerProduct }) {
             />
             {state.fields.category === "Other" &&
               !state.fields.categoryId &&
+              !state.fields.productTypeRequest &&
               field("customCategory", "Custom category name (Other only)", 60)}
             <div
               className="sm:col-span-2"
@@ -159,14 +161,16 @@ export function ProductForm({ product }: { product?: SellerProduct }) {
               <PlacementFields
                 category={state.fields.category}
                 value={state.fields.categoryId}
+                request={state.fields.productTypeRequest}
                 status={
                   state.fields.categoryPlacement ?? "needs-classification"
                 }
-                onChange={(categoryId, categoryPlacement) =>
+                onChange={(categoryId, categoryPlacement, productTypeRequest) =>
                   state.setFields((previous) => ({
                     ...previous,
                     categoryId,
                     categoryPlacement,
+                    productTypeRequest: productTypeRequest ?? null,
                   }))
                 }
                 disabled={state.busy}

@@ -1,4 +1,5 @@
 import { PasswordField } from "./password-field";
+import { SearchableSelect, type SelectOption } from "./searchable-select";
 import { LoaderCircle } from "lucide-react";
 import type {
   ButtonHTMLAttributes,
@@ -166,16 +167,36 @@ export function Select({
   required,
   id,
   error,
+  searchable = false,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
-  options: readonly (string | { value: string; label: string })[];
+  options: readonly (string | SelectOption)[];
   disabled?: boolean;
   required?: boolean;
   id?: string;
   error?: string;
+  searchable?: boolean;
 }) {
+  if (searchable)
+    return (
+      <SearchableSelect
+        label={label}
+        value={value}
+        onChange={onChange}
+        options={options.map((option) =>
+          typeof option === "string"
+            ? { value: option, label: option.replaceAll("_", " ") }
+            : option,
+        )}
+        disabled={disabled}
+        required={required}
+        id={id}
+        error={error}
+        inputClass={inputClass}
+      />
+    );
   return (
     <label className="block text-sm font-medium text-slate-700">
       {label}

@@ -82,7 +82,9 @@ function draft(categoryId, categoryPlacement) {
       widthCm: "15",
       heightCm: "5",
       codAvailable: true,
-      packagingType: "polythene_bag", packagingDescription: "", measurementSource: "actual",
+      packagingType: "polythene_bag",
+      packagingDescription: "",
+      measurementSource: "actual",
     },
   };
 }
@@ -176,6 +178,34 @@ test("web admin corrections require a leaf and confirmation, then invalidate con
     .props.onChange("", "needs-classification");
   assert.equal(changes.at(-1), undefined);
   assert.equal(JSON.stringify(product), before);
+  render()
+    .find((n) => n.type === "PlacementFields")
+    .props.onChange("", "confirmed", {
+      parentId: id(3),
+      name: "  Sweatshirt  ",
+    });
+  render()
+    .find((n) => n.props["aria-label"] === "Confirm customer placement")
+    .props.onChange();
+  assert.deepEqual(changes.at(-1), {
+    category: "Fashion",
+    categoryId: null,
+    categoryPlacement: "confirmed",
+    customCategory: "",
+    productTypeRequest: { parentId: id(3), name: "Sweatshirt" },
+    confirmed: true,
+  });
+  render()
+    .find((n) => n.type === "PlacementFields")
+    .props.onChange("", "confirmed", { parentId: id(3), name: "Jackets" });
+  render()
+    .find((n) => n.props["aria-label"] === "Confirm customer placement")
+    .props.onChange();
+  assert.equal(
+    changes.at(-1),
+    undefined,
+    "An existing type cannot be confirmed as a new request",
+  );
 });
 
 test("web approval sends only the displayed confirmed placement and prevents duplicate decisions", async () => {

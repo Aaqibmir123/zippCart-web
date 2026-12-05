@@ -6,6 +6,8 @@ import type {
 import {
   placementError,
   type CategoryPlacement,
+  type ProductTypeRequest,
+  normalizeProductTypeName,
 } from "../../../lib/products/category-placement";
 import {
   categoryPath,
@@ -32,6 +34,7 @@ export type ProductFields = {
   category: string;
   categoryId: string;
   categoryPlacement?: CategoryPlacement;
+  productTypeRequest?: ProductTypeRequest | null;
   customCategory: string;
   description: string;
   price: string;
@@ -128,8 +131,11 @@ export function initialFields(product?: SellerProduct): ProductFields {
     category: product?.category ?? "",
     categoryId: product?.categoryId ?? "",
     categoryPlacement:
-      product?.categoryPlacement ??
+      (product?.productTypeRequest
+        ? "confirmed"
+        : product?.categoryPlacement) ??
       (product && !product.categoryId ? "needs-classification" : "confirmed"),
+    productTypeRequest: product?.productTypeRequest ?? null,
     customCategory: product?.customCategory ?? "",
     description: product?.description ?? "",
     price: product?.price.toString() ?? "",
@@ -172,6 +178,7 @@ export function buildProduct(
   if (
     fields.category === "Other" &&
     !categoryId &&
+    !fields.productTypeRequest &&
     !fields.customCategory.trim()
   )
     throw new ProductValidationError("Enter a product category.", [
@@ -181,12 +188,13 @@ export function buildProduct(
     throw new ProductValidationError("Choose a valid product subcategory.", [
       "categoryId",
     ]);
-  if (fields.categoryPlacement) {
+  if (fields.categoryPlacement || fields.productTypeRequest) {
     const invalid = placementError(
       categories,
       fields.category,
       categoryId || null,
-      fields.categoryPlacement,
+      fields.categoryPlacement ?? "confirmed",
+      fields.productTypeRequest,
     );
     if (invalid) throw new ProductValidationError(invalid, ["categoryId"]);
   }
@@ -316,6 +324,16 @@ export function buildProduct(
     ...(fields.categoryPlacement
       ? { categoryPlacement: fields.categoryPlacement }
       : {}),
+    ...(fields.productTypeRequest
+      ? {
+          productTypeRequest: {
+            ...fields.productTypeRequest,
+            name: normalizeProductTypeName(fields.productTypeRequest.name),
+          },
+        }
+      : product?.productTypeRequest
+        ? { productTypeRequest: null }
+        : {}),
     ...(categoryId
       ? { categoryId }
       : product?.categoryId

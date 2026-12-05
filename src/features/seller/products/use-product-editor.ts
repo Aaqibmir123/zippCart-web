@@ -222,6 +222,7 @@ export function useProductEditor(ownerId?: string, product?: SellerProduct) {
       taxonomy.data?.categories ?? [],
       fields.categoryId || null,
       fields.categoryPlacement ?? "needs-classification",
+      fields.productTypeRequest,
     ),
     fields,
     setFields,

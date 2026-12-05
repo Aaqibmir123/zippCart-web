@@ -9,6 +9,8 @@ import {
   productCategories,
   type CategoryPlacement,
   type ReviewPlacementInput,
+  type ProductTypeRequest,
+  normalizeProductTypeName,
 } from "../../../lib/products/category-placement";
 import { PlacementFields } from "../../../components/product-placement-fields";
 
@@ -24,13 +26,16 @@ export function ApprovalPlacement({
   const [category, setCategory] = useState(product.category),
     [id, setId] = useState(product.categoryId ?? "");
   const [status, setStatus] = useState<CategoryPlacement>(
-    product.categoryPlacement ??
+    (product.productTypeRequest ? "confirmed" : product.categoryPlacement) ??
       (product.categoryId ? "confirmed" : "needs-classification"),
   );
   const [custom, setCustom] = useState(product.customCategory ?? ""),
     [confirmed, setConfirmed] = useState(false),
     [error, setError] = useState("");
   const taxonomy = useCategoryTaxonomy();
+  const [request, setRequest] = useState<ProductTypeRequest | null>(
+    product.productTypeRequest ?? null,
+  );
   function reset() {
     setConfirmed(false);
     setError("");
@@ -47,8 +52,12 @@ export function ApprovalPlacement({
       category,
       id || null,
       status,
+      request,
     );
-    if (invalid || (category === "Other" && !id && !custom.trim())) {
+    if (
+      invalid ||
+      (category === "Other" && !id && !request && !custom.trim())
+    ) {
       setError(invalid ?? "Enter a product category.");
       return;
     }
@@ -60,6 +69,14 @@ export function ApprovalPlacement({
       categoryPlacement: status,
       customCategory: category === "Other" ? custom.trim() : "",
       confirmed: true,
+      ...(request
+        ? {
+            productTypeRequest: {
+              ...request,
+              name: normalizeProductTypeName(request.name),
+            },
+          }
+        : {}),
     });
   }
   return (
@@ -74,6 +91,7 @@ export function ApprovalPlacement({
           reset();
           setCategory(value);
           setId("");
+          setRequest(null);
           setCustom("");
         }}
       />
@@ -81,14 +99,16 @@ export function ApprovalPlacement({
         category={category}
         value={id}
         status={status}
+        request={request}
         disabled={disabled}
-        onChange={(value, state) => {
+        onChange={(value, state, request) => {
           reset();
           setId(value);
           setStatus(state);
+          setRequest(request ?? null);
         }}
       />
-      {category === "Other" && (
+      {category === "Other" && !request && (
         <Field
           label="Placement custom category"
           value={custom}
@@ -101,7 +121,12 @@ export function ApprovalPlacement({
         />
       )}
       <p className="font-semibold">
-        {placementSummary(taxonomy.data?.categories ?? [], id || null, status)}
+        {placementSummary(
+          taxonomy.data?.categories ?? [],
+          id || null,
+          status,
+          request,
+        )}
       </p>
       {error && <Notice error>{error}</Notice>}
       <label className="flex items-center gap-3">

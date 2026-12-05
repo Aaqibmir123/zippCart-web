@@ -47,7 +47,7 @@ export default defineConfig({
       command: "node tests/local/next-server.mjs",
       url: "http://127.0.0.1:3200/login",
       reuseExistingServer: false,
-      timeout: 180000,
+      timeout: 300000,
       env: {
         NEXT_PUBLIC_API_URL: "http://localhost:4500/api/v1",
         NEXT_TELEMETRY_DISABLED: "1",

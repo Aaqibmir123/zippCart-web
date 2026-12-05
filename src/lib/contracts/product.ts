@@ -3,6 +3,7 @@ import type {
   ShippingMeasurements,
   Packaging,
 } from "./logistics";
+import type { ProductTypeRequest } from "../products/category-placement";
 
 export type ProductModeration = {
   moderationStatus?: "pending" | "approved" | "rejected" | "legacy";
@@ -26,6 +27,8 @@ export type SellerProduct = ProductModeration & {
   category: string;
   categoryId?: string | null;
   categoryPlacement?: "confirmed" | "needs-classification";
+  productTypeRequest?: ProductTypeRequest | null;
+  productTypeName?: string;
   customCategory: string;
   description: string;
   brand: string;
@@ -75,6 +78,7 @@ export type SellerProductInput = Omit<
   | "liveInventory"
   | "canDelete"
   | "shipping"
+  | "productTypeName"
   | keyof ProductModeration
 > & {
   sku: string;

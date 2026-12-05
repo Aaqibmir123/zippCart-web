@@ -72,6 +72,9 @@ export function ProductDetail({ id }: { id: string }) {
           "seller-products",
           "seller-product",
           "inventory-alerts",
+          "category-taxonomy",
+          "admin-classifications",
+          "admin-classification-capability",
         ].map((key) => client.invalidateQueries({ queryKey: [key] })),
       );
       setReason("");
@@ -86,7 +89,10 @@ export function ProductDetail({ id }: { id: string }) {
         setPlacement(undefined);
         setPlacementEpoch((value) => value + 1);
         setReason("");
-        await query.refetch();
+        await Promise.all([
+          query.refetch(),
+          client.invalidateQueries({ queryKey: ["category-taxonomy"] }),
+        ]);
       }
     } finally {
       lock.current = false;
