@@ -303,7 +303,7 @@ test("Seller store editing preserves owner identity, documents and review workfl
     .getByRole("link", { name: "Edit store details", exact: true })
     .click();
   await expect(
-    page.getByLabel("Seller login number", { exact: true }),
+    page.getByLabel("Store contact number", { exact: true }),
   ).toBeDisabled();
   await page
     .getByLabel("Store name", { exact: true })

@@ -4,126 +4,60 @@ const { renderToStaticMarkup } = require("react-dom/server");
 const React = require("react");
 const { loadDom } = require("./helpers/load-dom.cjs");
 
-function fixture({
-  reviewer = false,
-  roles = ["admin"],
-  isFetching = false,
-  revision = 2,
-} = {}) {
-  const writes = [],
-    mutations = [],
-    invalidations = [];
-  let queryOptions, mutationOptions;
-  const result = {
-    isPending: false,
-    isSuccess: false,
-    error: null,
-    reset() {},
-    mutate: (value) => mutations.push(value),
-  };
-  const load = loadDom({
-    react: { useState: (value) => [value, () => {}] },
+function fixture({ reviewer = false, roles = ["admin"] } = {}) {
+  let query;
+  const requests = [];
+  const Component = loadDom({
     "../../auth/auth-provider": {
       useAuth: () => ({ user: { id: "admin-a", roles, reviewer } }),
     },
     "../../../lib/api/client": {
       apiRequest: async (path, options) => {
-        writes.push({ path, ...options });
+        requests.push({ path, ...options });
         return {};
       },
     },
     "@tanstack/react-query": {
       useQuery: (options) => {
-        queryOptions = options;
+        query = options;
         return {
           data: {
             settings: {
-              markupPaise: 2000,
-              revision,
-              customerMarkupEnabled: false,
+              markupBps: 1500,
+              sellerCommissionBps: 0,
+              modelVersion: 2,
             },
           },
           isPending: false,
           error: null,
-          isError: false,
-          isFetching,
           refetch() {},
         };
       },
-      useMutation: (options) => {
-        mutationOptions = options;
-        return result;
-      },
-      useQueryClient: () => ({
-        setQueryData() {},
-        invalidateQueries: async (options) => invalidations.push(options),
-      }),
     },
-  });
-  const Component = load(
-    "features/admin/pricing/pricing-settings.tsx",
-  ).PricingSettings;
-  return {
-    tree: Component(),
-    writes,
-    mutations,
-    invalidations,
-    query: () => queryOptions,
-    mutation: () => mutationOptions,
-    result,
-  };
+  })("features/admin/pricing/pricing-settings.tsx").PricingSettings;
+  return { tree: Component(), requests, query: () => query };
 }
 
-function nodes(node) {
-  if (Array.isArray(node)) return node.flatMap(nodes);
-  return node && typeof node === "object"
-    ? [node, ...nodes(node.props?.children)]
-    : [];
-}
-
-test("admin pricing offers ₹20/₹30 and clearly keeps customer activation disabled", async () => {
+test("Admin pricing shows the approved percentage and historical-order policy without obsolete fixed controls", async () => {
   const f = fixture();
   const html = renderToStaticMarkup(f.tree);
-  assert.match(html, /₹20/);
-  assert.match(html, /₹30/);
-  assert.match(html, /Customer markup is disabled/);
-  assert.equal(nodes(f.tree).filter((node) => node.type === "input").length, 2);
-  const form = nodes(f.tree).find((node) => node.type === "form");
-  form.props.onSubmit({ preventDefault() {} });
-  assert.deepEqual(f.mutations, [{ markupPaise: 2000, expectedRevision: 2 }]);
-  await f.mutation().mutationFn(f.mutations[0]);
-  assert.deepEqual(f.writes, [
-    {
-      path: "/admin/settings/pricing",
-      method: "PATCH",
-      body: { markupPaise: 2000, expectedRevision: 2 },
-    },
+  assert.match(html, /15%/);
+  assert.match(html, /0%/);
+  assert.match(html, /Historical orders keep their saved commission/);
+  assert.doesNotMatch(html, /<form|<input|Save markup|disabled pending/);
+  await f.query().queryFn();
+  assert.deepEqual(f.requests, [
+    { path: "/admin/settings/pricing", method: "GET" },
   ]);
-  assert.equal("enabled" in f.writes[0].body, false);
-  await f
-    .mutation()
-    .onSuccess({ settings: { markupPaise: 3000, revision: 3 } });
-  assert.deepEqual(f.invalidations, [{ queryKey: ["pricing-settings"] }]);
 });
 
-test("seller/reviewer sessions cannot load or show pricing controls; pending or stale settings cannot submit", () => {
+test("seller and reviewer sessions cannot load or show Admin pricing", () => {
   for (const options of [{ roles: ["seller"] }, { reviewer: true }]) {
     const f = fixture(options);
     assert.equal(f.tree, null);
     assert.equal(f.query().enabled, false);
-    assert.deepEqual(f.mutations, []);
+    assert.deepEqual(f.requests, []);
   }
-  const stale = fixture({ isFetching: true });
-  nodes(stale.tree)
-    .find((node) => node.type === "form")
-    .props.onSubmit({ preventDefault() {} });
-  assert.deepEqual(stale.mutations, []);
-  const pending = fixture();
-  pending.result.isPending = true;
-  nodes(pending.tree)
-    .find((node) => node.type === "form")
-    .props.onSubmit({ preventDefault() {} });
-  assert.deepEqual(pending.mutations, []);
 });
 
 test("admin order accounting distinguishes markup, seller net, customer shipping and refund components", () => {
@@ -208,7 +142,7 @@ test("admin order accounting distinguishes markup, seller net, customer shipping
     "ZippCart product markup",
     "Customer delivery charge",
     "Not recorded",
-    "Original 12% commission",
+    "Original seller commission",
     "Original seller net",
     "Markup component",
     "Payment requires reconciliation",

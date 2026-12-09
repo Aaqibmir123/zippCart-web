@@ -95,7 +95,7 @@ test("shared Add/Edit form shows each section once and keeps courier and pickup 
       /Product form steps|Destination PIN|Check delivery charges|Pickup PIN/,
     );
     if (existing) {
-      assert.match(html, /50% discount/);
+      assert.doesNotMatch(html, /discount|markup|margin|commission/i);
       assert.match(html, /value="Saved shirt"/);
     }
   }
@@ -207,6 +207,152 @@ test("color rename retains draft stock, rejects duplicate labels and never write
   assert.equal(editor.colors[0].name, "Navy");
   assert.equal(editor.quantities[model.variantKey("Red", "M")], "1");
   assert.equal(writes, 0);
+});
+
+function photoEditor(upload, source = product) {
+  const {
+    hookHarness,
+  } = require("../../../frontend/tests/helpers/hook-harness.cjs");
+  const hooks = hookHarness();
+  const counts = { uploads: 0, writes: 0 };
+  const mocks = {
+    react: hooks.react,
+    "next/navigation": { useRouter: () => ({ push() {} }) },
+    "../../../lib/contracts/returns": {
+      requestKey: () => "offline-creation-key",
+    },
+    "../api/client": {
+      apiRequest: async (_path, options) => {
+        counts.uploads++;
+        assert.equal(options.imageBody.type, "image/png");
+        return { url: "https://res.cloudinary.com/isolated/prepared.png" };
+      },
+    },
+    "./use-products": {
+      useSaveSellerProduct: () => ({
+        isPending: false,
+        mutateAsync: async () => {
+          counts.writes++;
+        },
+      }),
+    },
+    "../../../lib/products/category-taxonomy": {
+      useCategoryTaxonomy: () => ({ data: { categories: [] } }),
+      categoryPath: () => [],
+    },
+  };
+  if (upload)
+    mocks["../../../lib/media/images"] = { uploadProductImage: upload };
+  const read = loadDom(mocks);
+  const session = read("lib/auth/session-scope.ts").setSessionUser(
+    "offline-owner",
+  );
+  const { useProductEditor } = read(
+    "features/seller/products/use-product-editor.ts",
+  );
+  return {
+    session,
+    counts,
+    render: () => hooks.render(() => useProductEditor("offline-owner", source)),
+  };
+}
+
+test("failed photo batches show an inline error, retain earlier successes and retry only selected files", async () => {
+  const attempted = [];
+  let completeRetry;
+  const f = photoEditor(async (file) => {
+    attempted.push(file.name);
+    if (file.name === "failed.jpg")
+      throw new Error("Image storage did not respond. Please retry.");
+    if (file.name === "retry.jpg")
+      return new Promise((resolve) => {
+        completeRetry = resolve;
+      });
+    return "uploaded-first";
+  });
+  const files = ["first.jpg", "failed.jpg", "unattempted.jpg"].map(
+    (name) => new File(["photo"], name, { type: "image/jpeg" }),
+  );
+  await f.render().photos(files, f.session);
+  let current = f.render();
+  assert.deepEqual(current.images, [...product.images, "uploaded-first"]);
+  assert.equal(
+    current.fieldErrors.images,
+    "Image storage did not respond. Please retry.",
+  );
+  assert.equal(current.error, "");
+  assert.equal(current.busy, false);
+  assert.equal(current.progress, "");
+  assert.deepEqual(attempted, ["first.jpg", "failed.jpg"]);
+  const { ProductPhotos } = load("features/seller/products/product-photos.tsx");
+  const html = renderToStaticMarkup(
+    React.createElement(ProductPhotos, { state: current }),
+  );
+  assert.match(html, /role="alert"[^>]*>Image storage did not respond/);
+  assert.match(html, /uploaded-first/);
+  assert.match(html, /Up to 10 MB each/);
+  const pending = current.photos(
+    [new File(["photo"], "retry.jpg", { type: "image/jpeg" })],
+    f.session,
+  );
+  current = f.render();
+  assert.equal(current.fieldErrors.images, undefined);
+  assert.equal(current.busy, true);
+  completeRetry("uploaded-retry");
+  await pending;
+  current = f.render();
+  assert.deepEqual(current.images, [
+    ...product.images,
+    "uploaded-first",
+    "uploaded-retry",
+  ]);
+  assert.equal(current.fieldErrors.images, undefined);
+  assert.equal(current.busy, false);
+  assert.deepEqual(attempted, ["first.jpg", "failed.jpg", "retry.jpg"]);
+  assert.equal(f.counts.writes, 0);
+});
+
+test("photo count, phone format and size failures are inline before requests; a valid original PNG clears them", async () => {
+  const f = photoEditor(undefined, {
+    ...product,
+    images: ["one", "two", "three", "four"],
+  });
+  const png = new File(["original-png"], "phone.png", { type: "image/png" });
+  await f.render().photos([png, png], f.session);
+  assert.equal(f.render().fieldErrors.images, "Choose up to 1 photos.");
+  for (const [file, message] of [
+    [
+      new File(["heic"], "phone.heic", { type: "image/heic" }),
+      "Choose a JPEG, PNG, WebP or AVIF image.",
+    ],
+    [
+      new File(["photo"], "phone-photo"),
+      "Choose a JPEG, PNG, WebP or AVIF image.",
+    ],
+    [
+      new File([new Uint8Array(10 * 1024 * 1024 + 1)], "large.jpg", {
+        type: "image/jpeg",
+      }),
+      "Choose a photo smaller than 10 MB.",
+    ],
+  ]) {
+    await f.render().photos([file], f.session);
+    assert.equal(f.render().fieldErrors.images, message);
+    assert.equal(f.render().error, "");
+    assert.equal(f.render().busy, false);
+    assert.equal(f.counts.uploads, 0);
+  }
+  await f.render().photos([png], f.session);
+  const current = f.render();
+  assert.equal(current.fieldErrors.images, undefined);
+  assert.deepEqual(current.images, [
+    "one",
+    "two",
+    "three",
+    "four",
+    "https://res.cloudinary.com/isolated/prepared.png",
+  ]);
+  assert.deepEqual(f.counts, { uploads: 1, writes: 0 });
 });
 
 test("parcel accounting distinguishes confirmed charges from collected payment and uses actual records separately", () => {

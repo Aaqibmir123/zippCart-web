@@ -98,40 +98,19 @@ export function useStoreRegistration(
   const setStep = (value: number) => url.set({ step: value });
   const [errors, setErrors] = useState<FormErrors>({});
   const [validationAttempt, setValidationAttempt] = useState(0);
-  const [phoneProof, setPhoneProof] = useState<{
-    phone: string;
-    ownerPhoneProof: string;
-  } | null>(null);
-  const [registeredPhone, setRegisteredPhone] = useState("");
   const submissionLock = useRef(false);
-  const phoneVerified =
-    !!existing ||
-    form.mobile === user?.phone ||
-    phoneProof?.phone === form.mobile;
   const client = useQueryClient();
   const mutation = useMutation({
     mutationFn: () =>
       storeApi.register(
         form,
-        !existing && phoneProof?.phone === form.mobile
-          ? phoneProof.ownerPhoneProof
-          : undefined,
         existing ? (existing.applicationRevision ?? 0) : undefined,
       ),
     retry: false,
     gcTime: 0,
-    onError: (error) => {
-      if (/verify the seller mobile number/i.test(error.message)) {
-        setPhoneProof(null);
-        setStep(0);
-        setErrors({ mobile: error.message });
-        setValidationAttempt((current) => current + 1);
-      }
-    },
     onSuccess: async (result) => {
       if (result.belongsToCurrentAccount)
         client.setQueryData(storeQueryKey(user?.id), { store: result.store });
-      else setRegisteredPhone(form.mobile);
       // Permissions always come from the server, never from a submitted form.
       await authApi
         .me()
@@ -141,7 +120,6 @@ export function useStoreRegistration(
         .catch(() => undefined);
       void client.invalidateQueries({ queryKey: ["account-access"] });
       setForm(createForm());
-      setPhoneProof(null);
       if (existing) {
         client.removeQueries({ queryKey: ["store-edit", user?.id] });
         void client.invalidateQueries({ queryKey: ["admin-stores"] });
@@ -157,7 +135,6 @@ export function useStoreRegistration(
   ) {
     if (existing && key === "mobile") return;
     setForm((current) => ({ ...current, [key]: value }));
-    if (key === "mobile") setPhoneProof(null);
     setErrors((current) => {
       const remaining = { ...current };
       delete remaining[key];
@@ -185,14 +162,6 @@ export function useStoreRegistration(
         return false;
       }
     }
-    if ((step === 0 || step === 3) && !phoneVerified) {
-      setStep(0);
-      setErrors({
-        mobile: "Verify this seller number with OTP before continuing.",
-      });
-      setValidationAttempt((current) => current + 1);
-      return false;
-    }
     setErrors({});
     if (step < 3) setStep(step + 1);
     else {
@@ -217,10 +186,6 @@ export function useStoreRegistration(
 
   return {
     form,
-    loginPhone: user?.phone,
-    phoneVerified,
-    verifyPhone: setPhoneProof,
-    registeredPhone,
     step,
     errors,
     validationAttempt,

@@ -29,11 +29,13 @@ export function responseError(response: Response, parsed: unknown) {
       ? "Your session could not be verified. Please sign in again."
       : status === 403
         ? "You do not have permission to perform this action."
-        : status === 429
-          ? "Too many requests. Please wait and try again."
-          : status >= 500
-            ? "The server is unavailable. Please try again later."
-            : "Request failed. Please try again.";
+        : status === 413
+          ? "Photos or documents are too large to upload. Choose smaller files and try again."
+          : status === 429
+            ? "Too many requests. Please wait and try again."
+            : status >= 500
+              ? "The server is unavailable. Please try again later."
+              : "Request failed. Please try again.";
   return createApiError(
     typeof data.message === "string" && data.message.trim()
       ? data.message

@@ -1,5 +1,4 @@
 import { apiRequest } from "../../../lib/api/client";
-import { OtpDelivery } from "../../../lib/api/auth-api";
 import {
   Attachment,
   buildRegistrationPayload,
@@ -49,13 +48,6 @@ export const storeApi = {
       } satisfies DocumentPreviews,
     };
   },
-  requestOwnerOtp: (phone: string) =>
-    apiRequest<OtpDelivery>("/stores/owner-phone/request", { body: { phone } }),
-  verifyOwnerOtp: (phone: string, code: string) =>
-    apiRequest<{ phone: string; ownerPhoneProof: string }>(
-      "/stores/owner-phone/verify",
-      { body: { phone, code } },
-    ),
   get: () =>
     apiRequest<{ store: StoreSummary | null }>("/stores/me", { method: "GET" }),
   setAvailability: (isOpen: boolean) =>
@@ -63,11 +55,7 @@ export const storeApi = {
       method: "PATCH",
       body: { isOpen },
     }),
-  register: async (
-    form: RegistrationForm,
-    ownerPhoneProof?: string,
-    expectedRevision?: number,
-  ) => {
+  register: async (form: RegistrationForm, expectedRevision?: number) => {
     const details = buildRegistrationPayload(form);
     // Convert local URIs to bounded image content; never send a device file path.
     const encode = (photo: Attachment | null) =>
@@ -87,7 +75,6 @@ export const storeApi = {
       method: expectedRevision === undefined ? "POST" : "PATCH",
       body: {
         ...details,
-        ...(ownerPhoneProof ? { ownerPhoneProof } : {}),
         ...(expectedRevision === undefined ? {} : { expectedRevision }),
         storeFrontPhoto,
         aadhaarCard,

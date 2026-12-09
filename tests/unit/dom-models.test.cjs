@@ -137,7 +137,7 @@ test("shared store API accepts omitted licence and keeps saved documents on revi
   assert.equal(calls[0].body.shopLicense, null);
   for (const field of ["storePhoto", "aadhaarCard", "panCard", "shopLicense"])
     form[field] = { saved: true, uri: "" };
-  await storeApi.register(form, undefined, 7);
+  await storeApi.register(form, 7);
   assert.equal(calls[1].method, "PATCH");
   assert.equal(calls[1].body.expectedRevision, 7);
   assert.equal(calls[1].body.shopLicense, null);

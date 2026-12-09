@@ -37,12 +37,8 @@ export function ProductPreview({
             : {}),
           Brand: product.brand,
           SKU: product.sku,
-          Price: money(product.price),
+          "Selling price": money(product.price),
           MRP: money(product.mrp),
-          Discount:
-            product.mrp > 0
-              ? `${Math.round((1 - product.price / product.mrp) * 100)}%`
-              : "0%",
           Stock: product.stock,
           Sizes: product.sizes.join(", ") || "No size",
           Status: product.active ? "Active" : "Inactive",

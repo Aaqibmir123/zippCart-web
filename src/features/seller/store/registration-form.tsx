@@ -11,7 +11,6 @@ import {
 } from "./registration-model";
 import type { StoreDetails } from "../../../lib/contracts/store";
 import { gstStatusLabels } from "../../../lib/contracts/store";
-import { OwnerPhoneVerification } from "./owner-phone-verification";
 import { DocumentUpload } from "./document-upload";
 import {
   Button,
@@ -93,16 +92,6 @@ export function RegistrationFormScreen({
       />
     );
   }
-  if (state.registeredPhone)
-    return (
-      <Card>
-        <Heading
-          title="Registration saved"
-          description={`The store is linked to +91 ${state.registeredPhone}. Sign in with that number to view its status. Seller Mode becomes available after Admin approval.`}
-        />
-        <Button onClick={leave}>Back to store</Button>
-      </Card>
-    );
   return (
     <div className="mx-auto w-full max-w-4xl pb-6">
       <Heading
@@ -160,7 +149,7 @@ export function RegistrationFormScreen({
               <div className="grid gap-5 sm:grid-cols-2">
                 {field("storeName", "Store name")}
                 {field("ownerName", "Owner full name")}
-                {field("mobile", "Seller login number", 10, true)}
+                {field("mobile", "Store contact number", 10, true)}
                 <Select
                   id="store-category"
                   label="Store category"
@@ -178,18 +167,10 @@ export function RegistrationFormScreen({
               </div>
               {existing && (
                 <p className="mt-4 text-xs">
-                  Your seller number stays linked to the store. Contact support
-                  if it needs to change.
+                  Contact support to change the store contact number.
                 </p>
               )}
             </Card>
-            <OwnerPhoneVerification
-              key={form.mobile}
-              phone={form.mobile}
-              loginPhone={state.loginPhone}
-              verified={state.phoneVerified}
-              onVerified={state.verifyPhone}
-            />
           </>
         )}
         {step === 1 && (

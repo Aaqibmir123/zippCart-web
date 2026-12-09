@@ -213,9 +213,6 @@ export function ProductForm({ product }: { product?: SellerProduct }) {
               sizes/colors unchanged until reservations clear.
             </p>
           )}
-          <p className="mt-3 text-sm text-slate-600">
-            {discountLabel(state.fields.price, state.fields.mrp)}
-          </p>
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
             <Check
               label="Cash on delivery available"
@@ -257,11 +254,4 @@ export function ProductForm({ product }: { product?: SellerProduct }) {
       </div>
     </form>
   );
-}
-function discountLabel(price: string, mrp: string) {
-  const selling = Math.round(Number(price) * 100),
-    retail = Math.round(Number(mrp) * 100);
-  return selling > 0 && retail >= selling
-    ? `${Math.round(((retail - selling) * 100) / retail)}% discount`
-    : "Discount is calculated from MRP and selling price.";
 }

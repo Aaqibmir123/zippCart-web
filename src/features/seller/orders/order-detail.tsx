@@ -186,9 +186,7 @@ export function SellerOrderDetail({ id }: { id: string }) {
               <h2 className="mb-4 text-lg font-bold">Items to fulfil</h2>
               {!order.reviewerRedacted && (
                 <p className="mb-4 text-sm text-slate-600">
-                  Prices below are your agreed selling prices. ZippCart markup
-                  and delivery charges are excluded from your 12% commission
-                  base.
+                  Prices below are your agreed selling prices.
                 </p>
               )}
               {order.items.map((item, index) => (

@@ -3,7 +3,6 @@ import {
   reset,
   workspaceLogin,
   adminLogin,
-  control,
   api,
   noOverflow,
   type Fixture,
@@ -142,7 +141,7 @@ test("New store registration validates GST choices, optional licence, documents,
   await noOverflow(page);
 });
 
-test("Registering another owner requires genuine phone OTP proof without changing the current identity", async ({
+test("A different store contact number needs no OTP and preserves the current identity", async ({
   page,
 }) => {
   await workspaceLogin(page, process.env.WEB_TEST_APPLICANT_PHONE);
@@ -155,30 +154,18 @@ test("Registering another owner requires genuine phone OTP proof without changin
   await page
     .getByLabel("Store category", { exact: true })
     .selectOption("Fashion");
-  // Reuse the already isolated Seller number to test proof only; submitting a
-  // duplicate store is deliberately excluded. The existing account must survive.
+  // Use an existing isolated account's number as contact information. It must
+  // not switch identity or acquire ownership of this application.
   await page
-    .getByLabel("Seller login number", { exact: true })
+    .getByLabel("Store contact number", { exact: true })
     .fill(process.env.WEB_TEST_SELLER_PHONE!);
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(
-    page.getByText("Verify this seller number with OTP before continuing.", {
-      exact: true,
-    }),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "Send OTP", exact: true }).click();
-  await expect(page.getByRole("button", { name: /Resend in/ })).toBeDisabled();
-  const { code } = await control(page.request, "/otp");
-  await page.getByLabel("Seller number OTP", { exact: true }).fill(code);
-  await page
-    .getByRole("button", { name: "Verify number", exact: true })
-    .click();
-  await expect(
-    page.getByText("Seller number verified.", { exact: true }),
-  ).toBeVisible();
+    page.getByRole("button", { name: "Send OTP", exact: true }),
+  ).toHaveCount(0);
+  await expect(page.getByLabel("Full address", { exact: true })).toBeVisible();
   const account = await (await api(page, "/auth/me")).json();
   expect(account.user.id).toBe(data.applicantId);
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(page.getByLabel("Full address", { exact: true })).toBeVisible();
   await noOverflow(page);
 });

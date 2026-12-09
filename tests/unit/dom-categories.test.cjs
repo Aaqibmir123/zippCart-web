@@ -400,6 +400,60 @@ test("taxonomy request keeps its abort signal and rejects invalid API envelopes"
   );
 });
 
+test("authoring retains empty approved types and new reusable choices independently of customer navigation", async () => {
+  const calls = [];
+  const approved = [
+    ...nodes.map((node) => ({ ...node, hasProducts: false })),
+    {
+      id: id(8),
+      parentId: id(3),
+      name: "Cargo Pants",
+      legacyCategory: "Fashion",
+      position: 1,
+      hasProducts: false,
+    },
+  ];
+  const module = loadDom({
+    "@tanstack/react-query": { useQuery: (options) => options },
+    "../api/client": {
+      apiRequest: async (...args) => {
+        calls.push(args);
+        return { categories: approved };
+      },
+    },
+  })("lib/products/category-taxonomy.ts");
+  const query = module.useCategoryTaxonomy();
+  assert.deepEqual(query.queryKey, ["category-taxonomy"]);
+  const signal = new AbortController().signal;
+  const data = await query.queryFn({ signal });
+  assert.deepEqual(data.categories, approved);
+  assert.deepEqual(calls, [["/products/taxonomy", { method: "GET", signal }]]);
+
+  const form = picker({ data });
+  const control = form
+    .render("Fashion", id(4))
+    .find((item) => item.props.label === "Clothing: product type");
+  assert.ok(control.props.options.some((option) => option.value === id(4)));
+  assert.ok(
+    control.props.options.some(
+      (option) => option.value === id(8) && option.label === "Cargo Pants",
+    ),
+  );
+  control.props.onChange(id(8));
+  assert.equal(form.selected.at(-1), id(8));
+  const { buildProduct } = loadDom()(
+    "features/seller/products/product-model.ts",
+  );
+  const product = buildProduct(
+    draft({ categoryId: form.selected.at(-1) }),
+    undefined,
+    data.categories,
+  );
+  assert.equal(product.categoryId, id(8));
+  assert.equal(product.productTypeRequest, undefined);
+  assert.equal(calls.length, 1, "Choosing a type does not fetch per branch");
+});
+
 test("changing the main seller category clears only the incompatible nested assignment", () => {
   let fields = draft({ categoryId: id(4), customCategory: "Handmade" }).fields;
   const module = loadDom({

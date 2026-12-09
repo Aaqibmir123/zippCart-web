@@ -93,7 +93,7 @@ test("Admin invites Seller, mandatory first change and real onboarding gate all 
     "Invited Fashion Store",
   );
   await expect(
-    seller.getByLabel("Seller login number", { exact: true }),
+    seller.getByLabel("Store contact number", { exact: true }),
   ).toBeDisabled();
   expect((await api(seller, "/seller/session")).status()).toBe(403);
   await seller.getByRole("button", { name: "Continue", exact: true }).click();

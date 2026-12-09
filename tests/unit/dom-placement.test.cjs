@@ -210,7 +210,8 @@ test("web admin corrections require a leaf and confirmation, then invalidate con
 
 test("web approval sends only the displayed confirmed placement and prevents duplicate decisions", async () => {
   const hooks = hookHarness(),
-    calls = [];
+    calls = [],
+    invalidated = [];
   const product = {
     id: id(30),
     submissionVersion: 3,
@@ -227,7 +228,9 @@ test("web approval sends only the displayed confirmed placement and prevents dup
     },
     "@tanstack/react-query": {
       useQuery: () => ({ data: { product } }),
-      useQueryClient: () => ({ invalidateQueries: async () => {} }),
+      useQueryClient: () => ({
+        invalidateQueries: async (options) => invalidated.push(options),
+      }),
     },
   })("features/admin/products/product-detail.tsx");
   const render = () =>
@@ -251,4 +254,11 @@ test("web approval sends only the displayed confirmed placement and prevents dup
   button.props.onClick();
   await new Promise(setImmediate);
   assert.deepEqual(calls, [[product.id, 3, "approved", "", placement]]);
+  assert.ok(
+    invalidated.some(
+      ({ queryKey, exact }) =>
+        queryKey[0] === "category-taxonomy" && exact !== true,
+    ),
+    "Approval refreshes the shared taxonomy prefix for newly approved types",
+  );
 });

@@ -205,7 +205,7 @@ export function OrderAccounting({ order }: { order: AdminOrderDetail }) {
             values={{
               "Seller price total": money(seller.sellerSubtotalPaise / 100),
               "ZippCart markup": money(seller.markupSubtotalPaise / 100),
-              "Original 12% commission": money(seller.commissionPaise / 100),
+              "Original seller commission": money(seller.commissionPaise / 100),
               "Original seller net": money(seller.sellerPayoutPaise / 100),
               ...(seller.shipping
                 ? {

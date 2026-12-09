@@ -128,8 +128,8 @@ export function SettlementHolds({
       </div>
       {!admin && (
         <p className="mt-4 text-xs leading-6 text-slate-500">
-          Commission is already deducted. Received payouts are excluded from the
-          ready balance.
+          Any historical deductions are reflected in your earnings. Received
+          payouts are excluded from the ready balance.
         </p>
       )}
     </Card>

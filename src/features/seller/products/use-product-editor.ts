@@ -126,6 +126,12 @@ export function useProductEditor(ownerId?: string, product?: SellerProduct) {
     colorIndex?: number,
   ) {
     if (pickerLock.current || lock.current) return;
+    setError("");
+    setFieldErrors((previous) => {
+      const remaining = { ...previous };
+      delete remaining.images;
+      return remaining;
+    });
     const current =
       colorIndex === undefined
         ? images.length
@@ -135,12 +141,14 @@ export function useProductEditor(ownerId?: string, product?: SellerProduct) {
       (colorIndex === undefined ? 5 : 4) - current,
     );
     if (files.length > remaining) {
-      setError(`Choose up to ${remaining} photos.`);
+      setFieldErrors((previous) => ({
+        ...previous,
+        images: `Choose up to ${remaining} photos.`,
+      }));
       return;
     }
     pickerLock.current = true;
     setPicking(true);
-    setError("");
     try {
       for (const [index, file] of files.entries()) {
         setProgress(`Preparing photo ${index + 1} of ${files.length}…`);
@@ -158,7 +166,10 @@ export function useProductEditor(ownerId?: string, product?: SellerProduct) {
           );
       }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not add photo.");
+      setFieldErrors((previous) => ({
+        ...previous,
+        images: cause instanceof Error ? cause.message : "Could not add photo.",
+      }));
     } finally {
       pickerLock.current = false;
       setPicking(false);

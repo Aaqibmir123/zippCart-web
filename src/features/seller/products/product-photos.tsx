@@ -111,7 +111,7 @@ export function ProductPhotos({
           <span className={styles.photoCount}>{state.photoCount} / 12</span>
         </div>
         <p className="mb-5 mt-1 text-xs text-slate-500">
-          Clear product photos work best. JPG, PNG or WebP.
+          Clear product photos work best. JPG, PNG or WebP. Up to 10 MB each.
         </p>
         {!state.mainImage && state.savedCover && (
           <div className="mb-4 flex items-center gap-3">
