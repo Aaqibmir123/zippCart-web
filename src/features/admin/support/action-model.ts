@@ -2,6 +2,7 @@ import {
   AdminAction,
   ReturnCase,
   ReverseAdminAction,
+  closedStatuses,
 } from "../../../lib/contracts/returns";
 
 export type AdminActionName = Exclude<
@@ -26,10 +27,11 @@ export function actionsFor(
       ...(record.reverseVersion ? ["reverse_booked"] : ["pickup_pending"]),
       "pickup_failed",
       "pickup_scheduled",
-    ].includes(record.status)
+    ].includes(record.status) &&
+    !record.reverseVersion
   )
     add("schedule", "Schedule collection");
-  if (record.status === "pickup_scheduled") {
+  if (record.status === "pickup_scheduled" && !record.reverseVersion) {
     add("picked_up", "Confirm collected");
     add("pickup_failed", "Pickup failed");
   }
@@ -67,6 +69,78 @@ export function actionsFor(
   )
     add("ask_information", "Ask for information");
   return actions;
+}
+
+export type ShipmentActionName =
+  | ReverseAdminAction["action"]
+  | "schedule"
+  | "picked_up"
+  | "pickup_failed"
+  | "message";
+export function shipmentActionsFor(record: ReturnCase) {
+  const options: {
+    value: ShipmentActionName;
+    label: string;
+    message: string;
+  }[] = [];
+  if (closedStatuses.includes(record.status)) return options;
+  const add = (value: ShipmentActionName, label: string, message: string) =>
+    options.push({ value, label, message });
+  if (
+    !record.reverse?.booking &&
+    ["pickup_pending", "pickup_failed"].includes(record.status)
+  )
+    add(
+      "book_reverse",
+      "Link Rehbar shipment",
+      "Your return shipment is booked. We will update you when pickup is arranged.",
+    );
+  if (record.reverseVersion && record.reverse?.booking) {
+    if (
+      ["reverse_booked", "pickup_failed", "pickup_scheduled"].includes(
+        record.status,
+      )
+    ) {
+      add(
+        "schedule",
+        "Pickup scheduled",
+        "Your return pickup is scheduled. We will update you when the parcel is collected.",
+      );
+      if (!record.proposedAddress && !record.addressChangeRequested)
+        add("picked_up", "Picked up", "Your return parcel has been picked up.");
+      if (
+        record.status !== "pickup_failed" &&
+        !record.proposedAddress &&
+        !record.addressChangeRequested
+      )
+        add(
+          "pickup_failed",
+          "Pickup failed",
+          "The return pickup was unsuccessful. We are arranging the next update.",
+        );
+    }
+    if (record.status === "picked_up")
+      add(
+        "in_transit",
+        "In transit to seller",
+        "Your return parcel is on its way to the seller.",
+      );
+    if (record.status === "in_transit")
+      add(
+        "delivered_to_seller",
+        "Delivered to seller",
+        "Your return parcel has reached the seller. Inspection is next.",
+      );
+    if (record.status === "pickup_failed")
+      add(
+        "book_reverse",
+        "Update Rehbar tracking",
+        "Updated tracking has been recorded for your return shipment.",
+      );
+  }
+  if (record.reverseVersion || options.length)
+    add("message", "Other update / delay", "");
+  return options;
 }
 export function localDate(value: Date) {
   return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, "0")}-${String(value.getDate()).padStart(2, "0")} ${String(value.getHours()).padStart(2, "0")}:${String(value.getMinutes()).padStart(2, "0")}`;

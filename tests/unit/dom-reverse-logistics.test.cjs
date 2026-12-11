@@ -72,6 +72,10 @@ test("manual reverse workflow preserves delivery evidence and exposes Admin insp
     ),
     true,
   );
+  const { nextStepFor } = load("features/admin/support/support-model.ts");
+  const scheduled = { ...record, status: "pickup_scheduled" };
+  assert.match(nextStepFor(scheduled, true), /Rehbar/);
+  assert.doesNotMatch(nextStepFor(scheduled), /window in Details/);
 });
 
 test("manual evidence timestamps preserve seconds and reject invalid dates", () => {
@@ -288,4 +292,184 @@ test("Admin recovery offers reconciliation and reserves new attempts for failed 
   );
   assert.equal(render({ ...record, refundMethod: "upi" }), "");
   assert.equal(render({ ...record, status: "refund_completed" }), "");
+});
+
+function shipmentHarness(send = async () => {}, overrides = {}) {
+  const {
+    hookHarness,
+  } = require("../../../frontend/tests/helpers/hook-harness.cjs");
+  const hooks = hookHarness(),
+    calls = [];
+  const record = {
+    id: "case",
+    orderId: "order",
+    version: 3,
+    reverseVersion: 1,
+    status: "reverse_booked",
+    items: [{ quantity: 2 }],
+    history: [],
+    reverse: {
+      booking: {
+        awb: "REV-123",
+        courier: "Recorded courier",
+        bookedAt: "2026-11-01T10:00:00Z",
+      },
+    },
+    ...overrides,
+  };
+  const { ReverseLogisticsActions } = loadDom({
+    react: hooks.react,
+    "../../../components/ui": Object.fromEntries(
+      ["Button", "Card", "Check", "Field", "Notice", "Select", "TextArea"].map(
+        (name) => [name, name],
+      ),
+    ),
+    "./support-api": {
+      supportApi: {
+        action: async (value, input) => {
+          calls.push(input);
+          return send(value, input);
+        },
+      },
+    },
+  })("features/admin/support/reverse-logistics.tsx");
+  const render = () =>
+    hooks.render(() =>
+      ReverseLogisticsActions({ record, refresh: async () => {} }),
+    );
+  const nodes = (tree) =>
+    !tree || typeof tree !== "object"
+      ? []
+      : [tree, ...React.Children.toArray(tree.props?.children).flatMap(nodes)];
+  const node = (label) =>
+    nodes(render()).find(
+      (item) => item.props.label === label || item.props.children === label,
+    );
+  return { render, node, calls, record };
+}
+
+test("shipment updates are unified while legacy scheduling and financial decisions stay separate", () => {
+  const { shipmentActionsFor, actionsFor } = loadDom()(
+    "features/admin/support/action-model.ts",
+  );
+  const record = {
+    reverseVersion: 1,
+    status: "reverse_booked",
+    reverse: { booking: {} },
+  };
+  const names = (value) => shipmentActionsFor(value).map((item) => item.value);
+  assert.deepEqual(names(record), [
+    "schedule",
+    "picked_up",
+    "pickup_failed",
+    "message",
+  ]);
+  assert.equal(
+    actionsFor({ ...record, status: "pickup_scheduled" }).some((item) =>
+      ["schedule", "picked_up", "pickup_failed"].includes(item.value),
+    ),
+    false,
+  );
+  assert.equal(
+    actionsFor({
+      ...record,
+      reverseVersion: undefined,
+      status: "pickup_scheduled",
+    }).some((item) => item.value === "picked_up"),
+    true,
+  );
+  assert.deepEqual(names({ ...record, status: "in_transit" }), [
+    "delivered_to_seller",
+    "message",
+  ]);
+  assert.deepEqual(names({ ...record, addressChangeRequested: true }), [
+    "schedule",
+    "message",
+  ]);
+  assert.deepEqual(names({ ...record, status: "refund_completed" }), []);
+  assert.equal(
+    names(record).some((name) => /refund|inspection/.test(name)),
+    false,
+  );
+});
+
+test("shipment updates use default messages, single-request locking and no duplicate booking fields", async () => {
+  let release;
+  const h = shipmentHarness(
+    () =>
+      new Promise((resolve) => {
+        release = resolve;
+      }),
+  );
+  assert.equal(h.node("Tracking number / AWB"), undefined);
+  h.node("Shipment update").props.onChange("picked_up");
+  assert.equal(
+    h.node("Customer update").props.value,
+    "Your return parcel has been picked up.",
+  );
+  const pending = h.node("Save update").props.onClick();
+  assert.equal(h.node("Saving…").props.disabled, true);
+  await h.node("Saving…").props.onClick();
+  assert.equal(h.calls.length, 1);
+  assert.equal(h.calls[0].action, "picked_up");
+  assert.ok(h.calls[0].occurredAt);
+  assert.equal(h.calls[0].pickup, undefined);
+  release();
+  await pending;
+  assert.equal(h.node("Save update").props.disabled, true);
+});
+
+test("failed network retries preserve the request key and automatic timestamp", async () => {
+  let attempts = 0;
+  const h = shipmentHarness(async () => {
+    if (++attempts === 1) throw Error("Temporary network failure");
+  });
+  h.node("Shipment update").props.onChange("picked_up");
+  await h.node("Save update").props.onClick();
+  assert.ok(h.node("Save update"));
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  await h.node("Save update").props.onClick();
+  assert.equal(h.calls.length, 2);
+  assert.deepEqual(h.calls[0], h.calls[1]);
+});
+
+test("custom messages and seller receipt have distinct payloads and receipt confirmation", async () => {
+  const custom = shipmentHarness();
+  custom.node("Shipment update").props.onChange("message");
+  assert.equal(custom.node("Save update").props.disabled, true);
+  custom
+    .node("Custom customer update")
+    .props.onChange("The courier reports a weather delay.");
+  await custom.node("Save update").props.onClick();
+  assert.equal(custom.calls[0].action, "message");
+  assert.deepEqual(custom.calls[0].photoIds, []);
+  assert.equal(custom.calls[0].occurredAt, undefined);
+  const received = shipmentHarness(async () => {}, { status: "in_transit" });
+  assert.equal(received.node("Save update").props.disabled, true);
+  received
+    .node("The seller received all 2 items. Inspection is still required.")
+    .props.onChange(true);
+  await received.node("Save update").props.onClick();
+  assert.equal(received.calls[0].action, "delivered_to_seller");
+  assert.equal(received.calls[0].quantity, 2);
+});
+
+test("shipment card renders responsive controls with optional details and collapsed Admin expenses", () => {
+  const { ReverseLogisticsActions } = loadDom({
+    "./support-api": { supportApi: {} },
+  })("features/admin/support/reverse-logistics.tsx");
+  const html = renderToStaticMarkup(
+    React.createElement(ReverseLogisticsActions, {
+      record: shipmentHarness().record,
+      refresh: async () => {},
+    }),
+  );
+  assert.match(html, /Return shipment updates/);
+  assert.match(html, /REV-123/);
+  assert.match(html, /Expenses \(Admin only\)/);
+  assert.match(html, /w-full sm:w-auto/);
+  assert.doesNotMatch(
+    html,
+    /<details[^>]* open|Manual reverse logistics|Record manual reverse booking/,
+  );
 });

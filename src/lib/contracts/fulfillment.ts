@@ -13,7 +13,7 @@ export const fulfillmentLabels: Record<string, string> = {
   packed: "Confirmed",
   ready_for_dispatch: "Confirmed",
   dispatched: "Dispatched",
-  out_for_delivery: "Dispatched",
+  out_for_delivery: "Out for delivery",
   delivered: "Delivered",
 };
 export const fulfillmentNotes: Record<string, string> = {
@@ -22,7 +22,7 @@ export const fulfillmentNotes: Record<string, string> = {
   preparing: "The seller is preparing and packing your items for admin pickup.",
   packed: "Your items are packed. The seller will mark them ready for pickup.",
   ready_for_dispatch: "Packed and ready. Awaiting pickup by the delivery team.",
-  dispatched: "The seller has handed your parcel to admin for delivery.",
+  dispatched: "The seller has handed your parcel to the courier for delivery.",
   out_for_delivery: "The delivery team is on the final leg to your address.",
   delivered: "Delivery confirmed.",
 };
@@ -39,7 +39,6 @@ export function currentFulfillment(
         preparing: "placed",
         packed: "placed",
         ready_for_dispatch: "placed",
-        out_for_delivery: "dispatched",
       } as Record<string, string>
     )[status] ?? status
   );

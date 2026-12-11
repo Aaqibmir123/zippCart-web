@@ -233,15 +233,10 @@ export type AdminAction = Versioned &
     | { action: "message"; photoIds: string[] }
     | { action: "ask_information"; dueAt: string }
     | {
-        action:
-          | "approve"
-          | "reject"
-          | "pickup_failed"
-          | "picked_up"
-          | "received"
-          | "complete_exchange";
+        action: "approve" | "reject" | "received" | "complete_exchange";
       }
-    | { action: "schedule"; pickup: Pickup; acceptAddressChange: boolean }
+    | { action: "picked_up" | "pickup_failed"; occurredAt?: string }
+    | { action: "schedule"; pickup?: Pickup; acceptAddressChange: boolean }
     | {
         action: "inspection_pass";
         receivedQuantity: number;

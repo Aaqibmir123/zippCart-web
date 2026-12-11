@@ -11,6 +11,14 @@ export const isChatMessage = (event: ReturnEvent) =>
   ].includes(event.action);
 
 export function nextStepFor(record: ReturnCase, admin = false) {
+  if (
+    record.reverseVersion &&
+    record.status === "pickup_scheduled" &&
+    !record.pickup
+  )
+    return admin
+      ? "Record the collection result shown in Rehbar, or send a customer update."
+      : "Your return pickup is scheduled. Support will share collection details here.";
   if (record.reverseVersion && record.status === "inspection")
     return record.inspection
       ? "Review the seller report and confirm the final outcome and sellable quantities."
@@ -18,10 +26,13 @@ export function nextStepFor(record: ReturnCase, admin = false) {
   if (record.reverseVersion && record.status === "picked_up")
     return "Collected from the customer. Awaiting the next manual courier update for delivery directly to the seller.";
   if (record.reverseVersion && record.status === "pickup_pending")
-    return "Approved. Admin must book the reverse shipment manually in Rehbar, then arrange pickup.";
+    return admin
+      ? "Book the shipment in Rehbar, then use Link Rehbar shipment below to save its AWB and courier."
+      : "Your return is approved. Support is arranging pickup.";
   const reverseSteps: Partial<Record<ReturnCase["status"], string>> = {
-    reverse_booked:
-      "The reverse shipment is booked. Pickup scheduling is next.",
+    reverse_booked: admin
+      ? "Tracking is saved. Select the current pickup status shown in Rehbar and save the update."
+      : "The reverse shipment is booked. Pickup scheduling is next.",
     in_transit:
       "The return is in transit directly to the seller. Admin updates its status from Rehbar.",
     delivered_to_seller:

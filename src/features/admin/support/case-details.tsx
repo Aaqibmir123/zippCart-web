@@ -2,11 +2,9 @@
 import { useState } from "react";
 import type { ReturnCase, RefundPayout } from "../../../lib/contracts/returns";
 import { reasonLabels } from "../../../lib/contracts/returns";
-import { currentStatus } from "./progress-model";
-import { nextStepFor } from "./support-model";
 import { supportApi } from "./support-api";
 import { EvidencePhotos } from "./evidence-photos";
-import { Badge, Button, Card, Details, Notice } from "../../../components/ui";
+import { Button, Card, Details, Notice } from "../../../components/ui";
 import { money, dateTime } from "../../../lib/format";
 import { ReturnShipment } from "../../../components/return-shipment";
 import { ShippingCoverActions } from "./shipping-cover-actions";
@@ -132,85 +130,124 @@ export function CaseDetails({
           </p>
         </Card>
       )}
-      <Card>
-        <h2 className="mb-3 text-lg font-bold">Request information</h2>
-        <Badge>{currentStatus(record)}</Badge>
-        <p className="my-3 text-sm text-slate-600">
-          {nextStepFor(record, true)}
-        </p>
-        <Details
-          omitEmpty
-          values={{
-            Request: record.requestId,
-            Customer: record.pickupAddress.name,
-            Quantity: record.items.reduce(
-              (sum, item) => sum + item.quantity,
-              0,
-            ),
-            "Pickup address": address(record.pickupAddress),
-            Order: record.orderId,
-            Type:
-              record.preference === "exchange"
-                ? "Exchange request"
-                : "Refund request",
-            "Requested amount": money(record.amount),
-            "Shipping coverage":
-              record.shippingCoverage ?? "No purchased coverage applied",
-            "Seller fault verified": record.sellerFaultVerified ? "Yes" : "No",
-            Reason: reasonLabels[record.reason],
-            Description: record.description,
-            "Refund method": record.refundMethod,
-            Reference: record.reference,
-            "Reply requested by": record.proofDueAt,
-            Submitted: dateTime(record.createdAt),
-            Updated: dateTime(record.updatedAt),
-          }}
-        />
+      <Card className="min-w-0">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-lg font-bold text-slate-950">Request summary</h2>
+          <span className="text-lg font-semibold text-slate-950">
+            {money(record.amount)}
+          </span>
+        </div>
         <div className="my-5 space-y-3">
           {record.items.map((item) => (
-            <p key={item.index} className="text-sm">
-              {item.name} ·{" "}
-              {[item.color, item.size].filter(Boolean).join(" / ")} ×{" "}
-              {item.quantity}
-              {record.preference === "exchange" &&
-                ` · Replacement: ${[item.exchangeColor, item.exchangeSize].filter(Boolean).join(" / ") || "Same product"}`}
-            </p>
+            <div
+              key={item.index}
+              className="rounded-xl border border-slate-100 bg-slate-50 p-3 text-sm"
+            >
+              <p className="break-words font-semibold text-slate-900">
+                {item.name}
+              </p>
+              <p className="mt-1 text-slate-600">
+                {[item.color, item.size].filter(Boolean).join(" / ")}
+                {" · "}Qty {item.quantity}
+              </p>
+              {record.preference === "exchange" && (
+                <p className="mt-1 text-slate-600">
+                  Replacement:{" "}
+                  {[item.exchangeColor, item.exchangeSize]
+                    .filter(Boolean)
+                    .join(" / ") || "Same product"}
+                </p>
+              )}
+            </div>
           ))}
         </div>
-        <h3 className="mb-3 font-semibold">Customer evidence</h3>
-        {record.photoIds.length ? (
-          <EvidencePhotos orderId={record.orderId} ids={record.photoIds} />
-        ) : (
-          <p className="text-sm text-slate-500">No photos attached.</p>
+        <Details
+          values={{
+            Customer: record.pickupAddress.name,
+            Reason: reasonLabels[record.reason],
+          }}
+        />
+        {record.description && (
+          <p className="mt-4 whitespace-pre-wrap break-words text-sm leading-6 text-slate-600">
+            {record.description}
+          </p>
         )}
+        {!!record.photoIds.length && (
+          <div className="mt-5 border-t border-slate-100 pt-4">
+            <h3 className="mb-3 text-sm font-semibold text-slate-800">
+              Customer photos
+            </h3>
+            <EvidencePhotos orderId={record.orderId} ids={record.photoIds} />
+          </div>
+        )}
+        <details className="mt-5 border-t border-slate-100 pt-4">
+          <summary className="cursor-pointer text-sm font-semibold text-slate-700">
+            Customer &amp; pickup address
+          </summary>
+          <p className="mt-3 break-words text-sm leading-6 text-slate-600">
+            {address(record.pickupAddress)}
+          </p>
+        </details>
+        <details className="mt-4 border-t border-slate-100 pt-4">
+          <summary className="cursor-pointer text-sm font-semibold text-slate-700">
+            Request details
+          </summary>
+          <div className="mt-4">
+            <Details
+              omitEmpty
+              values={{
+                Request: record.requestId,
+                Order: record.orderId,
+                "Shipping coverage":
+                  record.shippingCoverage ?? "No purchased coverage applied",
+                "Seller fault verified": record.sellerFaultVerified
+                  ? "Yes"
+                  : "No",
+                "Refund method": record.refundMethod,
+                Reference: record.reference,
+                "Reply requested by": record.proofDueAt,
+                Submitted: dateTime(record.createdAt),
+                Updated: dateTime(record.updatedAt),
+              }}
+            />
+          </div>
+        </details>
       </Card>
       {(record.pickup ||
         record.replacement ||
         record.proposedAddress ||
         record.reverse) && (
         <Card>
-          <h2 className="mb-4 text-lg font-bold">Reverse shipment</h2>
-          <ReturnShipment shipment={record.reverse} admin />
-          <Details
-            omitEmpty
-            values={{
-              Address: address(record.pickupAddress),
-              "Requested address":
-                record.proposedAddress && address(record.proposedAddress),
-              "Address change": record.addressChangeRequested
-                ? "Awaiting confirmation"
-                : "None",
-              "Collection method": record.pickup?.mode,
-              "Window start": record.pickup?.start,
-              "Window end": record.pickup?.end,
-              Contact: record.pickup?.contact,
-              Reference: record.pickup?.reference,
-              Instructions: record.pickup?.instructions,
-              Carrier: record.replacement?.carrier,
-              "Replacement reference": record.replacement?.reference,
-              Dispatched: record.replacement?.dispatchedAt,
-            }}
-          />
+          <details
+            open={!!record.proposedAddress || !!record.addressChangeRequested}
+          >
+            <summary className="cursor-pointer font-semibold">
+              Shipment details
+            </summary>
+            <div className="mt-4 space-y-4">
+              <ReturnShipment shipment={record.reverse} admin />
+              <Details
+                omitEmpty
+                values={{
+                  Address: address(record.pickupAddress),
+                  "Requested address":
+                    record.proposedAddress && address(record.proposedAddress),
+                  "Address change": record.addressChangeRequested
+                    ? "Awaiting confirmation"
+                    : "None",
+                  "Collection method": record.pickup?.mode,
+                  "Window start": record.pickup?.start,
+                  "Window end": record.pickup?.end,
+                  Contact: record.pickup?.contact,
+                  Reference: record.pickup?.reference,
+                  Instructions: record.pickup?.instructions,
+                  Carrier: record.replacement?.carrier,
+                  "Replacement reference": record.replacement?.reference,
+                  Dispatched: record.replacement?.dispatchedAt,
+                }}
+              />
+            </div>
+          </details>
         </Card>
       )}
       {record.inventory && (

@@ -2,6 +2,97 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { loadDom } = require("./helpers/load-dom.cjs");
 
+test("request overview prioritizes the current action and keeps messages and reference details secondary", () => {
+  const React = require("react");
+  const { renderToStaticMarkup } = require("react-dom/server");
+  const captured = [];
+  const record = {
+    id: "case",
+    orderId: "order",
+    requestId: "RET-EXISTING",
+    version: 1,
+    reverseVersion: 1,
+    status: "under_review",
+    preference: "refund",
+    reason: "size_fit",
+    amount: 500,
+    photoIds: [],
+    history: [],
+    refundMethod: "upi",
+    items: [
+      {
+        index: 0,
+        name: "Returned shirt",
+        color: "Blue",
+        size: "M",
+        quantity: 1,
+      },
+    ],
+    pickupAddress: {
+      name: "Customer",
+      phone: "0000000000",
+      line1: "Recorded pickup address",
+    },
+    createdAt: "2026-11-01T10:00:00Z",
+    updatedAt: "2026-11-01T10:00:00Z",
+  };
+  const load = loadDom({
+    "next/link": {
+      default: (props) =>
+        React.createElement("a", { href: props.href }, props.children),
+    },
+    "@tanstack/react-query": {
+      useQuery: (options) => {
+        captured.push(options);
+        return { data: { cases: [record] }, isSuccess: true };
+      },
+      useQueryClient: () => ({ invalidateQueries: async () => {} }),
+    },
+    "../../auth/auth-provider": { useAuth: () => ({ user: { id: "admin" } }) },
+    "../../../lib/hooks/use-page-active": { useScreenActive: () => true },
+    "../../../lib/hooks/use-url-state": {
+      useUrlState: () => ({ get: (_key, fallback) => fallback, set() {} }),
+    },
+    "./conversation": { Conversation: () => null },
+    "./support-api": { supportApi: {} },
+  });
+  const { CaseScreen } = load("features/admin/support/case-screen.tsx");
+  const render = () =>
+    renderToStaticMarkup(
+      React.createElement(CaseScreen, { orderId: "order", caseId: "case" }),
+    );
+  let html = render();
+  assert.match(html, /aria-label="Request stages"/);
+  assert.match(html, /aria-label="Request actions"/);
+  assert.ok(
+    html.indexOf("Review this request") <
+      html.indexOf("Send a customer update"),
+  );
+  assert.ok(
+    html.indexOf('aria-label="Request actions"') <
+      html.indexOf('aria-label="Request summary"'),
+  );
+  assert.match(html, /Customer &amp; pickup address/);
+  assert.doesNotMatch(html, /No photos attached|Request &amp; decision/);
+  record.status = "pickup_pending";
+  html = render();
+  assert.match(html, /Link Rehbar shipment/);
+  assert.match(html, /More support actions/);
+  assert.match(html, /save its AWB and courier/);
+  record.status = "picked_up";
+  record.reverse = {
+    booking: {
+      awb: "REV-123",
+      courier: "Recorded courier",
+      bookedAt: record.createdAt,
+    },
+  };
+  html = render();
+  assert.match(html, /In transit to seller/);
+  assert.doesNotMatch(html, /Review this request/);
+  assert.ok(captured.every((options) => options.refetchInterval === 15000));
+});
+
 test("store approval invalidates cached seller account summaries as well as store lists", async () => {
   const invalidated = [],
     reviews = [];

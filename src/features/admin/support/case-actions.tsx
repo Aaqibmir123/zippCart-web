@@ -204,8 +204,15 @@ export function CaseActions({
       </Notice>
     );
   return (
-    <Card>
-      <h2 className="mb-4 text-lg font-bold">Admin decision</h2>
+    <Card className="min-w-0 border-purple-100">
+      <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-purple-700">
+        Admin action
+      </p>
+      <h2 className="mb-4 text-lg font-bold text-slate-950">
+        {record.status === "under_review"
+          ? "Review this request"
+          : "Update the request"}
+      </h2>
       <div className="space-y-5">
         <Select
           label="Request action"
