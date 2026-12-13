@@ -432,3 +432,41 @@ test("Shipping search forwards URL filters and cancellation; confirmed payouts r
     { body },
   ]);
 });
+
+test("Admin and Seller inboxes render order alerts, retain correct links and poll only while active", async () => {
+  const collect = tree => Array.isArray(tree) ? tree.flatMap(collect)
+    : tree && typeof tree === "object" ? [tree, ...collect(tree.props?.children)] : [];
+  for (const role of ["admin", "seller"]) {
+    let active = true, reviewer = false, config;
+    const calls = [];
+    const record = { id: "event", orderId: "a".repeat(24), title: "New order confirmed", body: "Saved", createdAt: new Date().toISOString() };
+    const load = loadDom({
+      "next/link": { __esModule: true, default: "test-link" },
+      "./web-push": { useWebPush: () => ({ status: "unsupported", enable: async () => {} }) },
+      "../auth/auth-provider": { useAuth: () => ({ user: { id: role, reviewer } }) },
+      "../../lib/hooks/use-page-active": { useScreenActive: () => active },
+      "../../lib/api/client": { apiRequest: async (...args) => { calls.push(args); return {}; } },
+      "../../components/ui": Object.fromEntries(["Button", "Card", "Heading", "Notice", "QueryState"].map(name => [name, name])),
+      "@tanstack/react-query": { useInfiniteQuery: options => {
+        config = options; return { isSuccess: true, data: { pages: [{ notifications: [record, record] }] } };
+      } },
+    });
+    const { NotificationsScreen } = load("features/notifications/notifications-screen.tsx");
+    const tree = collect(NotificationsScreen({ role }));
+    assert.equal(tree.filter(node => node.type === "Card" && node.key === record.id).length, 1);
+    assert.equal(tree.find(node => node.type === "test-link").props.href,
+      role === "admin" ? `/admin/shipping/${record.orderId}` : `/seller/orders/${record.orderId}`);
+    assert.equal(config.refetchInterval, 30000);
+    assert.equal(config.enabled, true);
+    const signal = new AbortController().signal;
+    await config.queryFn({ pageParam: 1, signal });
+    assert.deepEqual(calls, [["/notifications/inbox?page=1&limit=20", { method: "GET", signal }]]);
+    active = false;
+    NotificationsScreen({ role });
+    assert.equal(config.enabled, false);
+    assert.equal(config.refetchInterval, false);
+    active = true; reviewer = true;
+    assert.ok(collect(NotificationsScreen({ role })).some(node => node.type === "Notice"));
+    assert.equal(config.enabled, false);
+  }
+});

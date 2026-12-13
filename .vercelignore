@@ -1,4 +1,8 @@
 node_modules/
+.local/
+tests/
+coverage/
+*.tsbuildinfo
 .next/
 .next-*/
 .npm-cache/

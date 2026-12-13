@@ -3,10 +3,19 @@ import {
   useMutation,
   useQuery,
   useQueryClient,
+  type QueryClient,
 } from "@tanstack/react-query";
 import { productApi, SellerProductInput } from "./product-api";
 
 const productKey = (ownerId?: string) => ["seller-products", ownerId];
+
+function invalidateSellerProducts(client: QueryClient, ownerId?: string) {
+  return Promise.all([
+    client.invalidateQueries({ queryKey: productKey(ownerId) }),
+    client.invalidateQueries({ queryKey: ["seller-product", ownerId] }),
+    client.invalidateQueries({ queryKey: ["inventory-alerts"] }),
+  ]);
+}
 
 export function useSellerProducts(ownerId?: string, archived = false) {
   return useInfiniteQuery({
@@ -38,13 +47,7 @@ export function useSaveSellerProduct(ownerId?: string) {
           .invalidateQueries({ queryKey: ["seller-product", ownerId, id] })
           .catch(() => undefined);
     },
-    onSuccess: async () => {
-      await Promise.all([
-        client.invalidateQueries({ queryKey: productKey(ownerId) }),
-        client.invalidateQueries({ queryKey: ["seller-product", ownerId] }),
-        client.invalidateQueries({ queryKey: ["inventory-alerts"] }),
-      ]);
-    },
+    onSuccess: () => invalidateSellerProducts(client, ownerId),
   });
 }
 
@@ -53,13 +56,7 @@ export function useSetSellerProductStatus(ownerId?: string) {
   return useMutation({
     mutationFn: ({ id, active }: { id: string; active: boolean }) =>
       productApi.setStatus(id, active),
-    onSuccess: async () => {
-      await Promise.all([
-        client.invalidateQueries({ queryKey: productKey(ownerId) }),
-        client.invalidateQueries({ queryKey: ["seller-product", ownerId] }),
-        client.invalidateQueries({ queryKey: ["inventory-alerts"] }),
-      ]);
-    },
+    onSuccess: () => invalidateSellerProducts(client, ownerId),
   });
 }
 
@@ -73,12 +70,6 @@ export function useSetSellerInventory(ownerId?: string) {
       id: string;
       input: Parameters<typeof productApi.inventory>[1];
     }) => productApi.inventory(id, input),
-    onSuccess: async () => {
-      await Promise.all([
-        client.invalidateQueries({ queryKey: productKey(ownerId) }),
-        client.invalidateQueries({ queryKey: ["seller-product", ownerId] }),
-        client.invalidateQueries({ queryKey: ["inventory-alerts"] }),
-      ]);
-    },
+    onSuccess: () => invalidateSellerProducts(client, ownerId),
   });
 }

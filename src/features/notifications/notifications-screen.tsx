@@ -5,6 +5,7 @@ import { useAuth } from "../auth/auth-provider";
 import { apiRequest } from "../../lib/api/client";
 import { useScreenActive } from "../../lib/hooks/use-page-active";
 import { Button, Card, Heading, Notice, QueryState } from "../../components/ui";
+import { useWebPush } from "./web-push";
 type Notification = {
   id: string;
   title: string;
@@ -14,6 +15,7 @@ type Notification = {
 };
 export function NotificationsScreen({ role }: { role: "admin" | "seller" }) {
   const { user } = useAuth();
+  const push = useWebPush();
   const active = useScreenActive();
   const query = useInfiniteQuery({
     queryKey: ["notification-inbox", user?.id],
@@ -42,7 +44,7 @@ export function NotificationsScreen({ role }: { role: "admin" | "seller" }) {
     <>
       <Heading
         title="Notifications"
-        description="Order updates for your existing account. Browser push is unavailable with the current backend."
+        description="Your order and delivery updates."
         actions={
           <Button
             variant="secondary"
@@ -59,6 +61,20 @@ export function NotificationsScreen({ role }: { role: "admin" | "seller" }) {
         </Notice>
       ) : (
         <>
+          <Card className="mb-5 flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm">
+              {push.status === "enabled" ? "Browser alerts are enabled on this device."
+                : push.status === "denied" ? "Allow notifications in your browser settings to receive alerts."
+                : push.status === "unsupported" ? "Browser alerts are not supported here. On iPhone, open this workspace from your Home Screen."
+                : push.status === "unconfigured" ? "Browser alerts are temporarily unavailable. Your inbox still works."
+                : "Get order alerts on this device."}
+            </p>
+            {!["enabled", "unsupported", "unconfigured", "denied"].includes(push.status) && (
+              <Button variant="secondary" disabled={push.status === "pending"} onClick={() => void push.enable()}>
+                {push.status === "pending" ? "Checking alerts…" : push.status === "error" ? "Retry alerts" : "Enable alerts"}
+              </Button>
+            )}
+          </Card>
           <QueryState
             pending={query.isPending}
             error={query.error}

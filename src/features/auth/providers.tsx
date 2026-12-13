@@ -5,6 +5,7 @@ import { AuthProvider, useAuth } from "./auth-provider";
 import { createQueryClient } from "../../lib/query-client";
 import { startLogoutRecovery } from "../../lib/auth/logout-recovery";
 import { browserLifecycle } from "../../lib/browser-lifecycle";
+import { WebPushProvider } from "../notifications/web-push";
 
 function SessionRecovery() {
   const { user, retrySessionRestore } = useAuth();
@@ -42,7 +43,7 @@ export function Providers({ children }: PropsWithChildren) {
     <QueryClientProvider client={client}>
       <AuthProvider>
         <SessionRecovery />
-        {children}
+        <WebPushProvider>{children}</WebPushProvider>
       </AuthProvider>
     </QueryClientProvider>
   );
