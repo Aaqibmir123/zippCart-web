@@ -24,6 +24,8 @@ export type RequestDetail = StoreSummary &
     termsVersion: string;
     termsAcceptedAt: string;
     reviewedAt: string | null;
+    workspaceLoginPhone?: string;
+    workspacePasswordSet?: boolean;
     reviewHistory?: { action: string; at: string; note?: string }[];
   };
 export const adminStoreApi = {
@@ -51,10 +53,17 @@ export const adminStoreApi = {
     expectedStatus = "pending",
     expectedRevision = 0,
     note = "",
+    temporaryPassword?: string,
   ) =>
     apiRequest<{ store: StoreSummary }>(`/admin/stores/${id}/status`, {
       method: "PATCH",
-      body: { storeStatus, expectedStatus, expectedRevision, note },
+      body: {
+        storeStatus,
+        expectedStatus,
+        expectedRevision,
+        note,
+        ...(temporaryPassword ? { temporaryPassword } : {}),
+      },
     }),
   setActive: (
     id: string,

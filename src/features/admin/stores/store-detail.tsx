@@ -67,6 +67,7 @@ export function StoreDetail({ id }: { id: string }) {
     null,
   );
   const [feedback, setFeedback] = useState("");
+  const [temporaryPassword, setTemporaryPassword] = useState("");
   const query = useQuery({
     queryKey: ["admin-store-detail", user?.id, id],
     queryFn: () => adminStoreApi.detail(id),
@@ -182,6 +183,42 @@ export function StoreDetail({ id }: { id: string }) {
           <Card>
             <h2 className="mb-4 text-lg font-bold">Review</h2>
             {store.reviewNote && <Notice>{store.reviewNote}</Notice>}
+            {(store.status === "pending" || store.changesPending) &&
+              store.workspacePasswordSet === false && (
+                <div className="mb-4 rounded-xl border border-purple-100 bg-purple-50/60 p-4">
+                  <p className="text-sm font-semibold text-slate-900">
+                    Seller website access
+                  </p>
+                  <p className="mt-1 text-sm text-slate-600">
+                    Set a one-time password for login by phone{" "}
+                    <strong>{store.workspaceLoginPhone}</strong>. The seller
+                    will be required to change it after signing in. Share it
+                    with the seller directly.
+                  </p>
+                  <label
+                    className="mt-3 block text-sm font-medium text-slate-800"
+                    htmlFor="seller-temporary-password"
+                  >
+                    Temporary password
+                  </label>
+                  <input
+                    id="seller-temporary-password"
+                    type="password"
+                    autoComplete="new-password"
+                    minLength={12}
+                    maxLength={128}
+                    value={temporaryPassword}
+                    onChange={(event) =>
+                      setTemporaryPassword(event.target.value)
+                    }
+                    className="mt-1 min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm outline-none focus:border-purple-600 focus:ring-2 focus:ring-purple-200"
+                  />
+                  <p className="mt-1 text-xs text-slate-500">
+                    Use 12–128 characters. This password is shown only while you
+                    type it and is never returned by the API.
+                  </p>
+                </div>
+              )}
             <TextArea
               label="Review feedback"
               value={note}
@@ -199,7 +236,13 @@ export function StoreDetail({ id }: { id: string }) {
                         ? "Apply the proposed details to the active store?"
                         : "The owner will gain Seller Mode access."
                     }
-                    disabled={query.isFetching || query.isError}
+                    disabled={
+                      query.isFetching ||
+                      query.isError ||
+                      ((store.status === "pending" || store.changesPending) &&
+                        store.workspacePasswordSet === false &&
+                        temporaryPassword.length < 12)
+                    }
                     onConfirm={async () => {
                       await adminStoreApi.review(
                         id,
@@ -207,7 +250,11 @@ export function StoreDetail({ id }: { id: string }) {
                         store.status,
                         store.applicationRevision ?? 0,
                         note,
+                        store.workspacePasswordSet === false
+                          ? temporaryPassword
+                          : undefined,
                       );
+                      setTemporaryPassword("");
                       await refresh("Store approved.");
                     }}
                   />

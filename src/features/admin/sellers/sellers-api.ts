@@ -45,6 +45,11 @@ export const sellersApi = {
       "/admin/sellers/" + id + "/password-reset",
       { body: {} },
     ),
+  setInitialPassword: (id: string, password: string) =>
+    apiRequest<{ message: string }>(
+      "/admin/sellers/" + id + "/temporary-password",
+      { method: "POST", body: { password } },
+    ),
   create: (input: SellerInvitationInput) =>
     apiRequest<{
       sellerId: string;

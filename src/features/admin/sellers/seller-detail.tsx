@@ -18,6 +18,9 @@ import { ConfirmButton } from "../../../components/confirm-button";
 export function SellerDetail({ id }: { id: string }) {
   const { user } = useAuth();
   const [message, setMessage] = useState("");
+  const [temporaryPassword, setTemporaryPassword] = useState("");
+  const [savingPassword, setSavingPassword] = useState(false);
+  const [passwordError, setPasswordError] = useState("");
   const query = useQuery({
     queryKey: ["admin-seller", user?.id, id],
     queryFn: () => sellersApi.detail(id),
@@ -73,7 +76,67 @@ export function SellerDetail({ id }: { id: string }) {
           }}
         />
       </Card>
+      {message && <Notice>{message}</Notice>}
       <div className="grid items-start gap-6 lg:grid-cols-2">
+        {seller.storeId && seller.accountStatus === "password_not_set" && (
+          <Card className="space-y-4">
+            <div className="flex items-center gap-2">
+              <KeyRound className="text-purple-700" size={21} />
+              <h2 className="text-lg font-bold">Set seller website password</h2>
+            </div>
+            <p className="text-sm leading-6 text-slate-600">
+              Login phone: <strong>{seller.phone}</strong>. Set a one-time
+              password and share it directly with the seller. They must choose a
+              new password at first login.
+            </p>
+            <label
+              className="block text-sm font-medium text-slate-800"
+              htmlFor="seller-initial-password"
+            >
+              Temporary password
+            </label>
+            <input
+              id="seller-initial-password"
+              type="password"
+              autoComplete="new-password"
+              minLength={12}
+              maxLength={128}
+              value={temporaryPassword}
+              onChange={(event) => setTemporaryPassword(event.target.value)}
+              className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm outline-none focus:border-purple-600 focus:ring-2 focus:ring-purple-200"
+            />
+            <button
+              type="button"
+              disabled={savingPassword || temporaryPassword.length < 12}
+              onClick={async () => {
+                setSavingPassword(true);
+                setPasswordError("");
+                try {
+                  const result = await sellersApi.setInitialPassword(
+                    id,
+                    temporaryPassword,
+                  );
+                  setTemporaryPassword("");
+                  setMessage(result.message);
+                  await query.refetch();
+                } catch (error) {
+                  setPasswordError(
+                    error instanceof Error
+                      ? error.message
+                      : "Could not set the temporary password.",
+                  );
+                } finally {
+                  setSavingPassword(false);
+                }
+              }}
+              className="inline-flex min-h-11 items-center justify-center rounded-xl bg-purple-700 px-4 text-sm font-semibold text-white transition hover:bg-purple-800 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {savingPassword ? "Saving…" : "Set temporary password"}
+            </button>
+            {passwordError && <Notice>{passwordError}</Notice>}
+            {message && <Notice>{message}</Notice>}
+          </Card>
+        )}
         <Card className="space-y-4">
           <div className="flex items-center gap-2">
             <KeyRound className="text-purple-700" size={21} />
@@ -111,7 +174,6 @@ export function SellerDetail({ id }: { id: string }) {
               setMessage((await sellersApi.requestReset(id)).message)
             }
           />
-          {message && <Notice>{message}</Notice>}
         </Card>
         <Card className="space-y-4">
           <div className="flex items-center gap-2">
