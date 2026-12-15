@@ -120,7 +120,7 @@ test("authoritative applications stay separate and native navigation stays custo
   );
   assert.match(
     native,
-    /import\s*\{\s*ShopNavigator\s*\}\s*from\s*["']\.\/user\/ShopNavigator["']/,
+    /const\s*\{\s*ShopNavigator\s*\}\s*=\s*require\(["']\.\/user\/ShopNavigator["']\)/,
   );
   assert.match(native, /<ShopNavigator\b/);
   assert.match(native, /<AuthNavigator\b/);
